@@ -21,12 +21,13 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(coefficient('1.2345678901234567'), (12345678901234567, 16))
         self.assertEqual(coefficient('123000000000.000'), (123000000000, 0))
         self.assertEqual(coefficient(None), (None, None))
+        self.assertIsNone(encode(None, 8))
         self.assertIsNone(display(None, 8))
 
     def test_no_implicit_rounding_or_overflow(self):
         for value, scale in [('0.000000001', 8), ('1e-19', 18),
                              ('9223372036854775808', 0), ('-9223372036854775809', 0),
-                             ('NaN', 8), ('Infinity', 8), (1.1, 8), (False, 8)]:
+                             ('NaN', 8), ('Infinity', 8), ('oops', 8), (1.1, 8), (False, 8)]:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 encode(value, scale)
 
@@ -193,11 +194,58 @@ class NativeTests(unittest.TestCase):
 
     def test_investment_overflow_and_excess_precision(self):
         for update in ['UPDATE ZLOTMOD SET ZAFTERUNITS=1e-19',
+                       'UPDATE ZTRANSACTION SET ZUNITS=1e999 WHERE Z_PK=104',
+                       'UPDATE ZSECURITYQUOTE SET ZCLOSINGPRICE=1e999',
                        'UPDATE ZSECURITYQUOTE SET ZCLOSINGPRICE=1e-19']:
             self.source.write_bytes(sample(update).getvalue())
             with self.assertRaisesRegex(BackupError, 'source ID'):
                 native.import_file(self.source, self.path)
             self.assertFalse(self.path.exists())
+
+    def test_import_uses_distinct_unit_and_money_scales_and_keeps_partial_events(self):
+        self.source.write_bytes(sample("""
+            UPDATE ZTRANSACTION SET ZPLACEHOLDERTARGETUNITS=0.000000001 WHERE Z_PK=107;
+            UPDATE ZTRANSACTION SET ZAMOUNT=60000000000 WHERE ZACCOUNT=1;
+            UPDATE ZACCOUNT SET ZTYPENAME=CASE Z_PK WHEN 1 THEN 'CHECKING'
+                WHEN 2 THEN 'RETIREMENT401K' ELSE 'BROKERAGENORMAL' END;
+        """).getvalue())
+        native.import_file(self.source, self.path)
+        with native.open_file(self.path) as db:
+            self.assertEqual(tuple(db.execute('SELECT money_scale,unit_scale FROM file_info').fetchone()), (8,9))
+            self.assertEqual([r[0] for r in db.execute('SELECT kind FROM accounts ORDER BY id')],
+                             ['checking', 'retirement', 'brokerage'])
+            self.assertEqual(db.execute("SELECT count(*) FROM investment_events WHERE placeholder_target_units=1")
+                             .fetchone()[0],1)
+        from q2.reconcile import as_of
+        self.assertEqual(as_of(load(self.path))['cash'][0]['amount'], '180000000000')
+
+    def test_reference_overflow_is_located_and_blocks_publication(self):
+        from test_evidence import HEADER
+        refs = self.root / 'refs.csv'
+        refs.write_text(HEADER+'2001-01-01,1,,cash,EUR,18446744073709551616,\n')
+        with self.assertRaisesRegex(BackupError, 'row:2'):
+            native.import_file(self.source, self.path, refs)
+        self.assertFalse(self.path.exists())
+
+    def test_failed_checks_and_late_journal_collision(self):
+        for i, statement in enumerate([
+            'UPDATE entries SET transaction_id=-1',
+            'PRAGMA ignore_check_constraints=ON; UPDATE prices SET close_scale=25',
+        ]):
+            path = self.root / f'invalid-{i}.q2'
+            native.import_file(self.source, path)
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('PRAGMA foreign_keys=OFF')
+                db.executescript(statement)
+            with self.subTest(sql=statement), self.assertRaises(BackupError):
+                load(path)
+        native.create(self.path)
+        copy = self.root / 'backup.q2'
+        with self.assertRaises(FileExistsError), native.publication(copy) as temp:
+            temp.write_bytes(self.path.read_bytes())
+            Path(str(copy)+'-shm').touch()
+        self.assertFalse(copy.exists())
+        self.assertFalse(temp.exists())
 
     def test_empty_and_reader_parity(self):
         from q2.reconcile import as_of, records

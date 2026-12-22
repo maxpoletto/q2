@@ -17,10 +17,14 @@ UNITS = set('''units placeholder_target_units placeholder_units_on_target_date
                placeholder_cost_basis_units initial_units latest_units before_units
                after_units after_position_units shares_per_contract'''.split())
 DOMAINS = {**dict.fromkeys(MONEY, 0), **dict.fromkeys(UNITS, 1)}
+EVENT_FIELDS = """position_id units commission cost_basis cost_basis_algorithm acquisition_date
+                  numerator denominator tax_exempt placeholder_target_units
+                  placeholder_units_on_target_date placeholder_cost_basis
+                  placeholder_cost_basis_units""".split()
 EVENTS = """SELECT t.*, t.id transaction_id, r.investment_action
     FROM transactions t LEFT JOIN register r ON r.id=t.id
-    WHERE t.entity='InvestmentTransaction' OR t.position_id IS NOT NULL
-        OR t.units IS NOT NULL OR t.cost_basis IS NOT NULL"""
+    WHERE t.entity='InvestmentTransaction' OR """ + ' OR '.join(
+        f't.{name} IS NOT NULL' for name in EVENT_FIELDS)
 
 
 def scales_for(source):
@@ -33,7 +37,7 @@ def scales_for(source):
                     if row[name] is not None:
                         try:
                             _, scale = fixed.coefficient(quicken.decimal_value(row[name]))
-                        except ValueError as exc:
+                        except (ValueError, BackupError) as exc:
                             raise BackupError(f"{entity}.{name} at source ID {row['id']}: {exc}") from exc
                         index = DOMAINS[name]
                         scales[index] = max(scales[index], scale)
@@ -150,7 +154,7 @@ class Migration:
                         if number is not None:
                             number = quicken.decimal_value(number)
                         values[key], values[key + '_scale'] = fixed.coefficient(number)
-                except (ValueError, KeyError) as exc:
+                except (ValueError, KeyError, BackupError) as exc:
                     source_id = dict(row).get('id', dict(row).get('entry_id'))
                     raise BackupError(f"{target}.{key} at source ID {source_id}: {exc}") from exc
                 yield tuple(values[name] for name in names)

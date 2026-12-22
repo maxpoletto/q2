@@ -37,8 +37,14 @@ def validate(db):
         raise BackupError('Unsupported Q2 file version')
     if _schema(db) != _expected_schema() or not db.execute('SELECT id FROM file_info').fetchone():
         raise BackupError('Invalid Q2 schema or missing metadata')
-    if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-        raise BackupError('Q2 file failed integrity check')
+    # SQLite 3.46 skips CHECK violations in a read-only database. Validate
+    # the same pages in memory without ever opening the input for writing.
+    with closing(sqlite3.connect(':memory:')) as check:
+        check.execute('PRAGMA trusted_schema=OFF')
+        check.execute('PRAGMA temp_store=MEMORY')
+        db.backup(check)
+        if check.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+            raise BackupError('Q2 file failed integrity check')
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise BackupError('Broken Q2 foreign key')
     check_links(db)

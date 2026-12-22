@@ -3,6 +3,9 @@
 A standalone SQLite database has application ID `Q2DB`, user version 1 and a
 single immutable metadata row. The UUID scopes native integer keys. Opening
 checks the schema, SQLite integrity and foreign keys before exposing data.
+SQLite 3.46.1 can skip CHECK constraint violations on read-only files.
+Q2 runs the integrity check on a temporary in-memory copy, which adds
+roughly the database size to memory use during validation.
 Unknown versions are never upgraded implicitly. Creation uses a private
 temporary file in the destination directory, one transaction and an exclusive
 hard link after closing and rechecking the file. This requires a filesystem
@@ -23,8 +26,9 @@ download to multiple transactions remains possible. External IDs are
 indexed and need not be unique. Unrecognized transaction entities remain
 outside the account register. Categories are checked for cycles.
 
-Investment events remain attached to the cash transaction by ID. Events
-retain placeholders and explicit ratios. Both lot state and dated changes
+Investment events remain attached to the parent transaction by ID. Events
+retain placeholders and explicit ratios even when the original transaction
+has an unrecognized type. Both lot state and dated changes
 survive import. Prices, alternate quote sources, volume, FX rates, split
 ratios and evidence use local coefficient and scale pairs. For instance
 a stored close of 12345 with close_scale 4 represents 1.2345.

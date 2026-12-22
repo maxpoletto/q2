@@ -120,6 +120,18 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn('/#', out)
 
+    def test_import_and_restore_do_not_replace_last_file(self):
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            target = self.home / 'migrated.q2'
+            self.assertEqual(self.launch('--references', self.source)[0], 1)
+            self.assertEqual(self.launch('import', self.source, target)[0], 0)
+            self.assertEqual(self.launch(target)[0], 0)
+            self.assertEqual(self.launch('import', self.home / 'missing', target)[0], 1)
+            self.assertEqual(self.launch('restore', target, target)[0], 1)
+            self.assertEqual(self.launch('reconcile', target)[0], 0)
+        last = self.home / '.config' / 'q2' / 'last-file'
+        self.assertEqual(last.read_text('utf-8'), str(target.resolve()))
+
     def test_module_entry_and_browser_error(self):
         with patch('sys.argv', ['q2']), patch('webbrowser.open', side_effect=OSError), \
              patch.object(server.RegisterServer, 'serve_forever', side_effect=KeyboardInterrupt), \
