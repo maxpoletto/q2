@@ -18,7 +18,7 @@
         Q2
         <button id="hide" class="mobile" aria-label="Hide accounts">×</button>
       </div>
-      <button id="all"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <button id="all" aria-keyshortcuts="a"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         All accounts <span id="account-count"></span>
       </button>
       <nav id="groups" aria-label="Account list"></nav>
@@ -55,12 +55,44 @@
           <label>From <input type="date" id="from"></label>
           <label>To <input type="date" id="to"></label>
         </div>
-        <button id="reset" disabled>Clear</button>
+        <div class="filter-actions">
+          <button id="reset" disabled>Clear</button>
+          <button id="show-help" aria-label="Keyboard and search help" title="Keyboard and search help (?)" aria-keyshortcuts="?">?</button>
+        </div>
       </div>
       <div id="query-error" role="status" hidden></div>
-      <div id="register"></div>
+      <div id="register" tabindex="-1" aria-keyshortcuts="t"></div>
     </main>
   </div>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="panel-header">
+      <h2 id="help-title">Keyboard and search</h2>
+      <button id="close-help" aria-label="Close help" autofocus>×</button>
+    </div>
+    <section>
+      <h3>Move around</h3>
+      <dl>
+        <dt><kbd>a</kbd> <kbd>t</kbd></dt><dd>Focus accounts or transactions</dd>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>i</kbd> <kbd>k</kbd></dt><dd>Move up or down in a list or transaction details</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Select an account or open a transaction</dd>
+        <dt><kbd>/</kbd></dt><dd>Focus search</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Go back one level or leave search with filters applied</dd>
+        <dt><kbd>Backspace</kbd></dt><dd>Clear search and dates outside input fields</dd>
+        <dt><kbd>?</kbd></dt><dd>Show this help</dd>
+      </dl>
+      <h3>Search examples</h3>
+      <dl>
+        <dt><code>p:"Cafe Central"</code></dt><dd>Payee phrase</dd>
+        <dt><code>cat:train ac:card</code></dt><dd>Category and account</dd>
+        <dt><code>cat:split</code></dt><dd>More than one entry</dd>
+        <dt><code>date:2026</code></dt><dd>Entered in 2026</dd>
+        <dt><code>d:&lt;1/1/2020</code></dt><dd>Before January 1, 2020</dd>
+        <dt><code>am:&lt;2000eur</code></dt><dd>Euro debits or credits under €2,000</dd>
+        <dt><code>amount:&lt;-50</code></dt><dd>Signed amount below −50</dd>
+      </dl>
+      <p>Combine terms with spaces. Use any unique field prefix. Dates accept a year, M/D/YYYY or YYYY-MM-DD.</p>
+    </section>
+  </dialog>
   <dialog id="reconciliation" aria-labelledby="recon-title">
     <div class="panel-header">
       <h2 id="recon-title">Reconciliation</h2>

@@ -53,9 +53,6 @@ function accountList(model, data, filters, refresh) {
     };
     $('show').onclick = () => toggle(true);
     $('hide').onclick = () => toggle(false);
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && $('workspace').classList.contains('drawer')) toggle(false);
-    });
     function choose(account) {
         filters.account = account?.id;
         $('title').textContent = account?.name || 'Register';
@@ -117,6 +114,7 @@ function accountList(model, data, filters, refresh) {
     $('all').onclick = () => choose(null);
     $('closed').onchange = $('inactive').onchange = render;
     render();
+    return toggle;
 }
 
 function register(model, data) {
@@ -188,7 +186,6 @@ function register(model, data) {
             }
         };
     }
-    reconciliation(data, model, navigation(table, model));
     function refresh() {
         filters.query = $('query').value;
         filters.from = $('from').value;
@@ -212,18 +209,17 @@ function register(model, data) {
         update();
     }
     for (const id of ['query', 'from', 'to']) $(id).oninput = refresh;
-    $('reset').onclick = () => {
+    function clearSearch() {
         for (const id of ['query', 'from', 'to']) $(id).value = '';
         refresh();
+    }
+    $('reset').onclick = () => {
+        clearSearch();
         $('query').focus();
     };
-    document.addEventListener('keydown', event => {
-        if (event.key === '/' && !document.querySelector('dialog[open]') && event.target.tagName !== 'INPUT') {
-            event.preventDefault();
-            $('query').focus();
-        }
-    });
-    accountList(model, data, filters, refresh);
+    const toggleAccounts = accountList(model, data, filters, refresh);
+    const show = navigation(table, model, {toggleAccounts, clearSearch});
+    reconciliation(data, model, show);
 }
 
 try {

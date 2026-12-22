@@ -66,3 +66,9 @@ newly rendered row. It replaces the current detail view in the stack.
 Following a transfer or lot link pushes a view. A hidden transaction can
 be inspected without changing the filters. Imported labels and notes are
 rendered as text.
+
+Keyboard navigation uses focus on ordinary account and transaction buttons.
+Moving through accounts leaves the current selection in place until Enter.
+The last focused transaction is reused only while its button remains in
+the current page. Search, the help dialog and reconciliation have separate
+focus handling. The register ignores modified shortcuts and text composition.

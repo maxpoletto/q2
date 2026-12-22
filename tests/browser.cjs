@@ -88,6 +88,10 @@ async function run(browser, mode) {
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
         if (mode === 'blank') {
             await page.getByText('No matching transactions').waitFor();
+            await key('t');
+            await key('k');
+            await key('Enter');
+            assert.equal(await page.locator('#panel').isVisible(), false);
             await button('Reconciliation').click();
             await page.locator('#as-of').fill('2001-01-01');
             await page.getByText('Accounts · 0', {exact:true}).waitFor();
@@ -112,6 +116,74 @@ async function run(browser, mode) {
             await page.setViewportSize({width:375, height:760});
             await button('Reconciliation').click();
             assert(await page.locator('#results').evaluate(el => el.scrollWidth <= el.clientWidth));
+        } else if (mode === 'keyboard') {
+            const focus = selector => page.locator(selector).evaluate(el => el === document.activeElement);
+            const help = page.locator('#help');
+            await key('?');
+            assert.ok(await help.isVisible());
+            assert.match(await help.innerText(), /cat:split/);
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/help.png'});
+            await key('Escape');
+            await key('a');
+            assert.ok(await focus('#all'));
+            await key('ArrowDown');
+            assert.equal(await focusedId(), '3');
+            await key('k');
+            assert.equal(await focusedId(), '1');
+            assert.equal(await rows.count(), 5);
+            await key('Enter');
+            assert.equal(await rows.count(), 3);
+            assert.equal(await focusedId(), '103');
+            await key('Escape');
+            assert.ok(await focus('#groups button[aria-pressed=true]'));
+            await key('i');
+            await key('ArrowUp');
+            await key('Enter');
+            assert.equal(await rows.count(), 5);
+            await key('k');
+            await key('Enter');
+            assert.equal(await currentId(), '104');
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/highlight.png'});
+            await key('?');
+            assert.ok(await help.isVisible());
+            await key('k');
+            await key('Escape');
+            assert.equal(await currentId(), '104');
+            await key('Escape');
+            await key('a');
+            await key('t');
+            assert.equal(await focusedId(), '104');
+            await key('/');
+            assert.ok(await focus('#query'));
+            await page.keyboard.type('a tik?/');
+            await key('Backspace');
+            assert.equal(await search.inputValue(), 'a tik?');
+            assert.equal(await help.isVisible(), false);
+            await search.fill('cat:split');
+            await key('Escape');
+            assert.equal(await search.inputValue(), 'cat:split');
+            assert.equal(await focusedId(), '103');
+            await page.locator('#from').fill('2001-01-01');
+            await page.locator('#to').fill('2001-02-01');
+            await search.focus();
+            await key('Enter');
+            assert.equal(await rows.count(), 1);
+            await key('Backspace');
+            for (const input of ['#query', '#from', '#to']) assert.equal(await page.locator(input).inputValue(), '');
+            assert.equal(await rows.count(), 5);
+            await page.setViewportSize({width:375, height:760});
+            await key('a');
+            assert.ok(await focus('#all'));
+            await key('k');
+            await key('Enter');
+            assert.equal(await rows.count(), 2);
+            assert.equal(await focusedId(), '105');
+            await key('a');
+            await key('Escape');
+            assert.equal(await page.locator('#accounts').isVisible(), false);
+            await button('Keyboard and search help').click();
+            assert.ok(await help.isVisible());
+            assert.ok(await help.evaluate(el => el.scrollWidth <= el.clientWidth));
         } else if (mode === 'large') {
             const loaded = Date.now() - start;
             assert.equal(await rows.count(), 50);
@@ -260,7 +332,7 @@ async function run(browser, mode) {
 (async () => {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
-        for (const mode of ['native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
+        for (const mode of ['keyboard', 'native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

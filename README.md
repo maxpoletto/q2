@@ -137,6 +137,21 @@ Dates and amounts accept `=`, `<`, `<=`, `>` and `>=`. An explicit
 numeric comparison applies in every currency. Search stays within the
 selected account, visibility settings and date range.
 
+## Keyboard shortcuts
+
+Press `?` or click the question mark next to Clear for help and search
+examples. The shortcuts work outside text inputs.
+
+| Key | Action |
+| --- | --- |
+| `a` | Focus the selected account, opening the account list on narrow screens |
+| `t` | Return to the transaction list |
+| ↑ / ↓ or `i` / `k` | Move up or down through accounts, transactions or open transaction details |
+| Enter | Select the focused account, open the focused transaction or move from search to its results |
+| `/` | Focus search |
+| Esc | Go back one level or leave search with the filters applied |
+| Backspace | Clear the search and both dates while keeping the selected account |
+
 ## Reconcile at a date
 
 ```sh
