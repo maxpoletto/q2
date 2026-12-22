@@ -64,6 +64,21 @@ integers for money, units, basis, prices and exchange rates. An amount
 outside the supported range or precision stops the import. See the
 [native file design](docs/native.md) for details.
 
+## Back up and restore
+
+```sh
+python3 -m q2 backup data/main.q2 data/snapshot.q2
+python3 -m q2 restore data/snapshot.q2 data/restored.q2
+python3 -m q2 data/restored.q2
+```
+
+You can also open the backup directly with `q2 data/snapshot.q2`. Both
+commands verify every table and preserve the file identity, history,
+source mappings and comparisons saved at import. Choose a new destination
+each time. Keep copies private and store an additional copy separately.
+The original Quicken archive can contain attachments and other information
+outside Q2's scope, so retain it too.
+
 ## Browse and verify
 
 - Choose an account or **All accounts**. Closed accounts and other inactive

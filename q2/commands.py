@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
+import sqlite3
 import sys
 
 from . import reconcile, native
@@ -63,14 +64,29 @@ def import_command(argv):
             print("Reader exports omit institution evidence.")
 
 
-COMMANDS = {"reconcile": reconcile_command, "create": create_command, "import": import_command}
+def copy_command(argv, *, restore=False):
+    parser = argparse.ArgumentParser(prog="q2 restore" if restore else "q2 backup")
+    parser.add_argument("source", type=Path, help="standalone Q2 file")
+    parser.add_argument("destination", type=Path, help="new Q2 file")
+    args = parser.parse_args(argv)
+    native.backup(args.source, args.destination)
+    print("Restored and verified the Q2 file." if restore else "Created and verified the backup.")
+
+
+COMMANDS = {"reconcile": reconcile_command, "create": create_command, "import": import_command,
+            "backup": copy_command, "restore": lambda args: copy_command(args, restore=True)}
 
 
 def run(argv):
     try:
         COMMANDS[argv[0]](argv[1:])
-    except (BackupError, ValueError, OSError) as exc:
-        message = "Cannot access file" if isinstance(exc, OSError) else str(exc)
+    except (BackupError, ValueError, OSError, sqlite3.Error) as exc:
+        if isinstance(exc, FileExistsError):
+            message = "Destination or journal already exists. Choose a new path."
+        elif isinstance(exc, (OSError, sqlite3.Error)):
+            message = "Cannot read or write the file. Check the path and permissions."
+        else:
+            message = str(exc)
         print(f"Q2 could not complete {argv[0]}. {message}", file=sys.stderr)
         return 1
     return 0

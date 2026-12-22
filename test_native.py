@@ -250,3 +250,76 @@ class NativeTests(unittest.TestCase):
         with native.open_file(self.path) as db:
             self.assertEqual(db.execute('SELECT kind FROM import_batches').fetchone()[0], 'export')
         self.assertEqual(len(load(self.path)['register']['rows']),6)
+
+    def test_standalone_backup_and_restored_register(self):
+        from q2.server import main
+        from contextlib import redirect_stdout, redirect_stderr
+        from io import StringIO
+        from test_reconcile import HISTORY
+        from test_evidence import EVIDENCE
+        self.source.write_bytes(sample(HISTORY + EVIDENCE).getvalue())
+        native.import_file(self.source, self.path)
+        snapshot = load(self.path)
+        before = self.path.read_bytes()
+
+        def contents(path):
+            with native.open_file(path) as db:
+                return {name: [tuple(row) for row in db.execute(f'SELECT * FROM {name} ORDER BY rowid')]
+                        for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+
+        tables = contents(self.path)
+        copy = self.root / 'backup.q2'
+        restored = self.root / 'restored.q2'
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+            self.assertEqual(main(['backup', str(self.path), str(copy)]), 0)
+            self.assertEqual(self.path.read_bytes(), before)
+            self.assertEqual(main(['restore', str(copy), str(self.path)]), 1)
+            self.assertIn('exists', errors.getvalue())
+            self.assertEqual(self.path.read_bytes(), before)
+            self.source.unlink()
+            self.path.unlink()
+            self.assertEqual(contents(copy), tables)
+            self.assertEqual(load(copy), snapshot)
+            self.assertEqual(main(['restore', str(copy), str(restored)]), 0)
+            copy.unlink()
+            self.assertEqual(contents(restored), tables)
+            self.assertEqual(load(restored), snapshot)
+
+    def test_interrupted_or_unequal_copy_never_published(self):
+        native.import_file(self.source, self.path)
+        copy = self.root / 'backup.q2'
+        before = self.path.read_bytes()
+
+        def interrupted(source, target):
+            raise KeyboardInterrupt
+
+        def different(source, target):
+            source.backup(target)
+            target.execute('UPDATE prices SET close=close+1')
+            target.commit()
+
+        for replacement, error in [(interrupted, KeyboardInterrupt), (different, BackupError)]:
+            with patch('q2.native._copy_pages', replacement), self.assertRaises(error):
+                native.backup(self.path, copy)
+            self.assertEqual(set(self.root.iterdir()), {self.source, self.path})
+            self.assertEqual(self.path.read_bytes(), before)
+
+    def test_missing_damaged_or_active_files_refused(self):
+        copy = self.root / 'backup.q2'
+        with self.assertRaises(FileNotFoundError):
+            native.backup(self.path, copy)
+        native.create(self.path)
+        journal = Path(str(self.path) + '-wal')
+        journal.write_bytes(b'busy')
+        with self.assertRaises(BackupError):
+            native.backup(self.path, copy)
+        journal.unlink()
+        journal = Path(str(copy) + '-journal')
+        journal.write_bytes(b'orphaned')
+        with self.assertRaises(FileExistsError):
+            native.backup(self.path, copy)
+        journal.unlink()
+        self.path.write_bytes(self.path.read_bytes()[:8192])
+        with self.assertRaises(BackupError):
+            native.backup(self.path, copy)
+        self.assertFalse(copy.exists())

@@ -3,6 +3,7 @@
 from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 from functools import lru_cache
+from itertools import zip_longest
 import os
 from pathlib import Path
 import sqlite3
@@ -43,10 +44,14 @@ def validate(db):
     check_links(db)
 
 
+def _sidecars(path):
+    return any(os.path.lexists(str(path) + suffix) for suffix in ('-wal', '-shm', '-journal'))
+
+
 @contextmanager
 def open_file(path):
     path = Path(path).resolve(strict=True)
-    if any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-journal')):
+    if _sidecars(path):
         raise BackupError('Expected a standalone Q2 file')
     with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
@@ -63,18 +68,21 @@ def open_file(path):
 
 
 @contextmanager
-def publication(destination):
+def publication(destination, *, compare_to=None):
     """Link the verified file into place. A competing creator always wins."""
     destination = Path(destination)
-    if destination.exists() or destination.is_symlink():
+    if os.path.lexists(destination) or _sidecars(destination):
         raise FileExistsError(destination)
     fd, filename = tempfile.mkstemp(dir=destination.parent, prefix='.q2-', suffix='.tmp')
     os.close(fd)
     temp = Path(filename)
     try:
         yield temp
-        with open_file(temp):
-            pass
+        with open_file(temp) as verified:
+            if compare_to is not None:
+                _compare_tables(compare_to, verified)
+        if _sidecars(destination):
+            raise FileExistsError(destination)
         os.link(temp, destination)
     finally:
         temp.unlink(missing_ok=True)
@@ -98,6 +106,26 @@ def _create(path, scales, populate=None):
 
 def create(path):
     _create(path, (8, 8))
+
+
+def _copy_pages(source, target):
+    source.backup(target)
+
+
+def _compare_tables(source, copy):
+    """Compare every table in stable row order without loading it into memory."""
+    for name, sql in _expected_schema().items():
+        if sql.startswith('CREATE TABLE '):
+            query = f'SELECT * FROM "{name}" ORDER BY rowid'
+            if any(a != b for a, b in zip_longest(source.execute(query), copy.execute(query))):
+                raise BackupError(f'Backup verification failed for {name}')
+
+
+def backup(source, destination):
+    """Backup and restore both create a verified, independent native file."""
+    with open_file(source) as original, publication(destination, compare_to=original) as temp:
+        with closing(sqlite3.connect(temp)) as target:
+            _copy_pages(original, target)
 
 
 def import_file(source, destination, references=None):

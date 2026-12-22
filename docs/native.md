@@ -44,3 +44,14 @@ the read-only database. These views rejoin investment events, rebuild
 category paths and both transfer directions, and format integer coefficients
 as exact decimal strings. The same snapshot and reconciliation queries
 then run against all three file types. The views leave the file unchanged.
+
+## Backup and restore
+
+Both commands copy a validated standalone file with SQLite's online
+backup API. A pending journal, WAL or shared memory sidecar prevents use.
+After closing the destination, Q2 reopens the temporary copy read-only,
+validates it and compares every logical row with its source in rowid
+order. This includes metadata, import history, all prices, evidence and
+findings. Comparison streams the two results together. It permits SQLite
+header changes and requires identical table contents. Only a verified file
+is linked into place. Restore preserves the original UUID and all IDs.
