@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 async function serve(mode) {
     const child = spawn('python3', ['-u', '-c', `
 from test_quicken import sample
+from test_evidence import EVIDENCE
 from q2.quicken import open_backup
 from q2.snapshot import snapshot
 from q2.server import RegisterServer
@@ -27,8 +28,9 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-with open_backup(sample(changes)) as db:
-    data = snapshot(db)
+obs = []
+with open_backup(sample(changes + EVIDENCE), observations=obs) as db:
+    data = snapshot(db, obs)
 with RegisterServer(None if sys.argv[1]=='empty' else data) as httpd:
     print(httpd.url)
     httpd.serve_forever()
@@ -87,6 +89,16 @@ async function run(browser, mode) {
             assert.equal(await rows.first().locator('button').getAttribute('data-id'), '104');
             await page.locator('th[data-column="amount"]').click();
             assert.equal(await rows.first().locator('button').getAttribute('data-id'), '105');
+            await button('Reconciliation').click();
+            await page.locator('#as-of').fill('2000-12-31');
+            await page.getByText('No dated references at this cutoff.').waitFor();
+            await page.locator('#reference-date').selectOption('2001-01-01');
+            await page.locator('#reconciliation').getByText('Exact', {exact:true}).first().click();
+            await page.locator('#reconciliation .exact details summary').first().click();
+            await page.locator('#reconciliation button[data-transaction="104"]').first().click();
+            await page.locator('#panel').getByText('Lot #14').waitFor();
+            await page.keyboard.press('Escape');
+            await button('Close reconciliation').click();
             await page.locator('#inactive').check();
             await button('Dormant GBP').click();
             await page.getByText('No matching transactions').waitFor();

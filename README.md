@@ -50,8 +50,10 @@ After refreshing the tab, open the original link or launch Q2 again.
 - **Migration checks** includes hidden accounts. Select a check to see its
   affected records. The badge counts findings, so one record can contribute
   to several checks. Review items highlight ambiguous source data.
-  Consistency checks compare records inside the source. Q2 does not yet
-  independently reconcile account balances or calculate valuations.
+  Consistency checks compare records inside the source.
+- Open **Reconciliation** to choose a cutoff, jump to dated references,
+  expand accounts and security lots, and inspect the movements behind a
+  difference. Cash and holdings stay separate. Q2 does not value portfolios.
 
 The register loads once and uses no remote services. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
@@ -159,7 +161,7 @@ ORDER BY entered_date, order_id, id;
 
 ## Tests
 
-Run `python3 -m unittest -v` and `node --test tests/model.test.mjs`.
+Run `python3 -m unittest -v` and `node --test tests/*.test.mjs`.
 The HTTP tests need permission to bind a loopback port. Browser tests in
 `node tests/browser.cjs` additionally require Playwright for Node and its
 Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.

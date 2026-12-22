@@ -180,3 +180,38 @@ dd { text-align: right; white-space: pre-line; }
     .sortable-table-pagination button { width: 25px; }
     .sort-indicator { margin-left: 3px; }
 }
+#reconciliation {
+    width: min(820px, 100%); max-width: none; height: 90dvh; max-height: 100%;
+    padding: 0; border: none; color: var(--ink); border-radius: 10px;
+}
+#reconciliation[open] { display: flex; flex-direction: column; }
+#reconciliation::backdrop { background: rgba(20,42,39,.26); }
+#reconciliation .panel-header button { margin-left: auto; font-size: 22px; width: 32px; }
+.cutoff { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px 24px; background: var(--panel); }
+.cutoff label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.cutoff input, .cutoff select { font: inherit; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+#results { overflow-y: auto; padding: 4px 24px 24px; }
+#results h3 { margin: 22px 0 12px; }
+#results h4 { color: var(--soft); margin-bottom: 6px; }
+#results p { margin: 8px 0; color: var(--soft); }
+#results .figures { color: var(--ink); font-weight: 600; }
+#results summary { cursor: pointer; padding: 11px 0; display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; }
+#results summary::before { content: '›'; color: var(--primary); font-size: 18px; line-height: 1; }
+#results details[open] > summary::before { transform: rotate(90deg); }
+#results details { border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#results details details { margin-left: 14px; border: none; }
+#results details[open] > summary { color: var(--primary); }
+#results .exact strong, #results .precision strong { color: var(--primary); }
+#results .difference strong, #results .ambiguous strong, #results .conflict strong { color: #985318; }
+@media (max-width: 740px) {
+    #main header { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }
+    .heading { display: contents; }
+    #summary { grid-area: 2/2; }
+    .readonly { grid-area: 2/3; justify-self: end; }
+    #reconcile { grid-area: 3/1/4/3; justify-content: center; }
+    #checks { grid-area: 3/3; }
+    #reconciliation { height: 100dvh; border-radius: 0; }
+    #results { padding-inline: 14px; }
+    #results summary { grid-template-columns: 12px 1fr; }
+    #results strong { grid-column: 2; }
+}

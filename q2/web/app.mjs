@@ -1,3 +1,4 @@
+import { reconciliation } from './reconciliation.mjs';
 import { buildModel, amountText, normalize, matches, isVisible } from './model.mjs';
 import { inspector } from './details.mjs';
 
@@ -97,8 +98,9 @@ function accountList(model, filters, refresh) {
     render();
 }
 
-function register(model) {
+function register(model, data) {
     const show = inspector(model);
+    reconciliation(data, model, show);
     const range = document.createElement('span');
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
@@ -188,7 +190,7 @@ function register(model) {
         $('query').focus();
     };
     document.addEventListener('keydown', event => {
-        if (event.key === '/' && !$('panel').open && event.target.tagName !== 'INPUT') {
+        if (event.key === '/' && !document.querySelector('dialog[open]') && event.target.tagName !== 'INPUT') {
             event.preventDefault();
             $('query').focus();
         }
@@ -198,10 +200,10 @@ function register(model) {
 
 try {
     const data = await fetchSnapshot();
-    if (data) register(buildModel(data));
+    if (data) register(buildModel(data), data);
     else {
         $('welcome').hidden = false;
-        for (const id of ['filters', 'register', 'accounts', 'checks', 'show']) $(id).hidden = true;
+        for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show']) $(id).hidden = true;
     }
     $('status').hidden = true;
     $('workspace').hidden = false;
