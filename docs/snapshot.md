@@ -49,7 +49,14 @@ lot changes to their parent transactions and indexes searchable text once.
 For amount sorting, Q2 pads the decimal strings to a shared scale, compares
 the resulting BigInt values and supplies a small integer rank to SortableTable.
 No monetary amount is parsed as a JavaScript Number. Sorting ranks never
-convert currencies. The table renders 50 rows per page.
+convert currencies.
+
+`RegisterTable` uses SortableTable's headers, ordering and filtering with
+pagination disabled. One scrollbar spans the complete result set. The
+table keeps visible rows plus a small buffer in the DOM, with spacer
+heights derived from the shared CSS row height. Rows in overlapping
+windows stay mounted to preserve keyboard focus. A resize observer
+keeps the selected transaction visible as the window changes size.
 
 The sidebar and reconciliation use the same dated cash history. The sidebar
 uses the local calendar day at load time and displays each balance in its
@@ -64,17 +71,17 @@ scales with BigInt. A malformed predicate reports an inline error.
 
 Related records and migration checks use a stack within the detail dialog.
 The register highlights the transaction by ID within the filtered sort
-order. Adjacent navigation changes pages as necessary, then resolves the
-newly rendered row. It replaces the current detail view in the stack.
+order. Adjacent navigation reveals the destination row and replaces the
+current detail view in the stack.
 Following a transfer or lot link pushes a view. A hidden transaction can
 be inspected without changing the filters. Closing migration checks
-restores the original page and scroll position even when a finding led to
-another page. Imported labels and notes are rendered as text.
+restores the scroll position even when a finding led to a distant row.
+Imported labels and notes are rendered as text.
 
 Keyboard navigation uses focus on ordinary account and transaction buttons.
 The register highlights the whole focused row. The account list keeps a
 separate focus outline so you can distinguish focus from selection.
 Moving through accounts leaves the current selection in place until Enter.
 The last focused transaction is reused only while its button remains in
-the current page. Search, the help dialog and reconciliation have separate
+the rendered rows. Search, the help dialog and reconciliation have separate
 focus handling. The register ignores modified shortcuts and text composition.

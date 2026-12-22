@@ -97,8 +97,9 @@ outside Q2's scope, so retain it too.
   appear alphabetically by category path or transfer account name.
   **View transfer** opens the other side even in a hidden account. **Back**
   returns within the detail panel. Escape goes back one level.
-- Use ↑ / ↓ or `i` / `k` to move through the sorted results, including
-  across pages. The row stays highlighted while you inspect a transaction.
+- Scroll through all matching transactions with the wheel, trackpad or
+  scrollbar. The column headings stay visible. Use ↑ / ↓ or `i` / `k` to
+  move one row at a time. The row stays highlighted while you inspect it.
   Moving in the detail panel replaces the current transaction. Closing the
   panel returns focus to the row you reached.
 - **Migration checks** includes hidden accounts. Select a check to see its
@@ -148,6 +149,8 @@ examples. The shortcuts work outside text inputs.
 | `a` | Focus the selected account, opening the account list on narrow screens |
 | `t` | Return to the transaction list |
 | ↑ / ↓ or `i` / `k` | Move up or down through accounts, transactions or open transaction details |
+| Page Up / Page Down | Move one screen in the register or transaction details |
+| Home / End | Jump to the first or last matching transaction |
 | Enter | Select the focused account, open the focused transaction or move from search to its results |
 | `/` | Focus search |
 | Esc | Go back one level or leave search with the filters applied |

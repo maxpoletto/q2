@@ -22,6 +22,7 @@ ASSETS = {
     "/model.mjs": ("model.mjs", "text/javascript"),
     "/search.mjs": ("search.mjs", "text/javascript"),
     "/navigation.mjs": ("navigation.mjs", "text/javascript"),
+    "/register-table.mjs": ("register-table.mjs", "text/javascript"),
     "/reconciliation.mjs": ("reconciliation.mjs", "text/javascript"),
     "/details.mjs": ("details.mjs", "text/javascript"),
     "/sortable-table.js": ("sortable-table.js", "text/javascript"),

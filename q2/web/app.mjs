@@ -2,6 +2,7 @@ import { cashAt, reconciliation } from './reconciliation.mjs';
 import { buildModel, amountText, matches, isVisible } from './model.mjs';
 import { compileQuery } from './search.mjs';
 import { navigation } from './navigation.mjs';
+import { RegisterTable } from './register-table.mjs';
 
 const $ = id => document.getElementById(id);
 const number = n => n.toLocaleString('en-US');
@@ -118,7 +119,6 @@ function accountList(model, data, filters, refresh) {
 }
 
 function register(model, data) {
-    const range = document.createElement('span');
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
         row.account?.name || 'Unknown account', row.rank,
@@ -154,28 +154,16 @@ function register(model, data) {
             cell.append(amountText(row.amount), ' ', currency);
         }},
     ];
-    const table = new window.SortableTable({
-        container: $('register'), columns, data: rows, rowsPerPage: 50,
+    const table = new RegisterTable({
+        container: $('register'), columns, data: rows,
         sort: {column:'date', ascending:false},
-        controlsStart: range, emptyMessage:'No matching transactions',
-        onPageChange: update, onSort: update,
+        emptyMessage:'No matching transactions', onSort: update,
     });
-    const wrapper = document.querySelector('.sortable-table-wrapper');
     function update() {
-        wrapper.scrollTop = 0;
-        const first = (table.currentPage - 1) * table.rowsPerPage;
-        const total = table.data.length;
-        range.textContent = total
-            ? number(first + 1) + '–' + number(Math.min(first + table.rowsPerPage, total)) + ' of ' + number(total)
-            : '0 transactions';
         for (const th of $('register').querySelectorAll('th')) {
             th.setAttribute('aria-sort', th.dataset.column !== table.currentSort.column
                 ? 'none' : table.currentSort.ascending ? 'ascending' : 'descending');
         }
-    }
-    const labels = {first:'First page', prev:'Previous page', next:'Next page', last:'Last page'};
-    for (const button of $('register').querySelectorAll('button[data-action]')) {
-        button.setAttribute('aria-label', labels[button.dataset.action]);
     }
     for (const th of $('register').querySelectorAll('th')) {
         th.tabIndex = 0;

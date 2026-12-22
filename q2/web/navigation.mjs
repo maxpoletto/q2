@@ -13,37 +13,26 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
     const scroller = body.closest('.sortable-table-wrapper');
     let checkOrigin;
 
-    // SortableTable replaces the entire tbody contents when changing pages.
-    // Resolve an index against the filtered data before looking up a DOM row.
-    function reveal(index) {
-        if (index < 0 || index >= table.data.length) return;
-        table.goToPage(Math.floor(index / table.rowsPerPage) + 1);
-        const row = body.rows[index % table.rowsPerPage];
-        row.scrollIntoView({block:'nearest'});
-        return row;
-    }
-
     function highlight(id) {
         current()?.removeAttribute('aria-current');
         if (!panel.open && !id) {
-            // Migration checks can lead to a transaction on a distant page.
-            checkOrigin = {page:table.currentPage, scroll:scroller.scrollTop};
+            checkOrigin = scroller.scrollTop;
         }
         if (!id) return;
         const index = table.data.findIndex(row => row[0] === id);
         const row = $('reconciliation').open ? body.querySelector('tr[data-index="' + index + '"]')
-            : reveal(index);
+            : table.reveal(index);
         row?.setAttribute('aria-current', 'true');
     }
 
     function restore(id) {
-        if (checkOrigin) {
-            table.goToPage(checkOrigin.page);
-            scroller.scrollTop = checkOrigin.scroll;
+        if (checkOrigin != null) {
+            scroller.scrollTop = checkOrigin;
+            table.draw();
             checkOrigin = null;
         } else if (id && !$('reconciliation').open) {
             const index = table.data.findIndex(row => row[0] === id);
-            reveal(index)?.querySelector('button').focus({preventScroll:true});
+            table.reveal(index)?.querySelector('button').focus({preventScroll:true});
         }
     }
 
@@ -57,9 +46,9 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
     }
     function transactions() {
         closeDrawer();
-        const button = lastButton?.isConnected ? lastButton : body.querySelector('button');
-        (button || $('register')).focus();
-        button?.closest('tr').scrollIntoView({block:'nearest'});
+        const index = lastButton?.isConnected ? Number(lastButton.closest('tr').dataset.index) : table.firstVisible;
+        const button = table.reveal(index)?.querySelector('button');
+        (button || $('register')).focus({preventScroll:true});
     }
     function moveAccount(button, delta) {
         const buttons = [$('all'), ...$('groups').querySelectorAll('button')];
@@ -111,22 +100,26 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
             return;
         }
         const delta = movement.get(key);
-        if (!delta) return;
-        if (account) {
+        if (account && delta) {
             event.preventDefault();
             moveAccount(account, delta);
             return;
         }
+        const jump = ['Home','End','PageUp','PageDown'].includes(key);
+        if ((!delta && !jump) || target.closest('#accounts') || !table.data.length) return;
         const row = panel.open ? current() : target.closest('#register tbody tr[data-index]');
-        if (!row) {
-            if (target === document.body) {
-                event.preventDefault();
-                transactions();
-            }
-            return;
-        }
+        if (!row && (panel.open || (!jump && target !== document.body))) return;
         event.preventDefault();
-        const next = reveal(Number(row.dataset.index) + delta);
+        const index = row ? Number(row.dataset.index) : table.firstVisible;
+        let destination = index;
+        if (key === 'Home') destination = 0;
+        else if (key === 'End') destination = table.data.length - 1;
+        else if (jump) {
+            const step = key === 'PageUp' ? -table.pageSize : table.pageSize;
+            destination = Math.max(0, Math.min(table.data.length - 1, index + step));
+            scroller.scrollTop += step * table.rowHeight;
+        } else if (row) destination += delta;
+        const next = table.reveal(destination);
         if (!next) return;
         const button = next.querySelector('button');
         if (panel.open) details.replace(button.dataset.id);
