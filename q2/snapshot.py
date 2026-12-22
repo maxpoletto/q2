@@ -1,11 +1,11 @@
 """Build the self-contained, read-only register used by the browser."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
 import sqlite3
 
-from . import quicken, reconcile
+from . import quicken, reconcile, evidence
 
 
 def _records(db, query, decimals=()):
@@ -38,8 +38,8 @@ def _records(db, query, decimals=()):
     return {"columns": columns, "rows": rows}
 
 
-def snapshot(db):
-    return reconcile.build_history({
+def snapshot(db, observations=()):
+    data = reconcile.build_history({
         "accounts": _records(db, """
             SELECT id, name, type, currency, active, closed FROM accounts ORDER BY id
         """),
@@ -78,6 +78,7 @@ def snapshot(db):
         """, ("numerator", "denominator")),
         "checks": quicken.migration_checks(db),
     })
+    return evidence.compare(data, observations)
 
 
 def _validate_export(db):
@@ -106,15 +107,18 @@ def _validate_export(db):
         raise quicken.BackupError("SQLite integrity check failed.")
 
 
-def load(path):
+@contextmanager
+def open_source(path):
     """Open one backup or standalone reader export without creating files."""
     path = Path(path)
     with path.open("rb") as source:
         header = source.read(40)
     try:
         if not header.startswith(b"SQLite format 3\x00"):
-            with quicken.open_backup(path) as db:
-                return snapshot(db)
+            observations = []
+            with quicken.open_backup(path, observations=observations) as db:
+                yield db, observations, "quicken"
+            return
         # The SQLite header's first free-list page and total free page
         # count must either both be zero or both be nonzero.
         if any(header[32:36]) != any(header[36:40]):
@@ -127,6 +131,13 @@ def load(path):
             db.execute("PRAGMA query_only = ON")
             db.execute("PRAGMA temp_store = MEMORY")
             _validate_export(db)
-            return snapshot(db)
+            yield db, [], "export"
     except sqlite3.Error as exc:
         raise quicken.BackupError("Unreadable register database.") from exc
+
+
+def load(path, references=None):
+    with open_source(path) as (db, observations, _):
+        if references:
+            observations.extend(evidence.report(references))
+        return snapshot(db, observations)

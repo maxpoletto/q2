@@ -64,7 +64,7 @@ def _copy_entry_tags(db):
 
 
 @contextmanager
-def open_backup(path):
+def open_backup(path, *, observations=None):
     """Yield a read-only connection to the parsed tables. Nothing is extracted to disk."""
     if not hasattr(sqlite3.Connection, "deserialize"):
         raise BackupError("Use Python 3.11+ with SQLite serialization support.")
@@ -86,6 +86,9 @@ def open_backup(path):
             db.executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
             _copy_entry_tags(db)
             db.commit()
+            if observations is not None:
+                from .evidence import institution
+                observations.extend(institution(db))
             db.execute("DETACH src")
         except sqlite3.Error as exc:
             raise BackupError(f"Unsupported or damaged Quicken database ({exc}).") from exc

@@ -1,0 +1,104 @@
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import unittest
+
+import quicken
+from q2 import server
+from q2.snapshot import load
+from q2.reconcile import as_of
+from test_quicken import sample
+
+
+EVIDENCE = """
+    ALTER TABLE ZACCOUNT ADD ZONLINEBANKINGLEDGERBALANCEDATE;
+    ALTER TABLE ZACCOUNT ADD ZONLINEBANKINGLEDGERBALANCEAMOUNT;
+    UPDATE ZACCOUNT SET ZONLINEBANKINGLEDGERBALANCEDATE=0,
+        ZONLINEBANKINGLEDGERBALANCEAMOUNT=15 WHERE Z_PK=2;
+    CREATE TABLE ZFISTATEMENT (Z_PK, ZACCOUNT, ZDATEASOF, ZAVAILCASH, ZDELETIONCOUNT);
+    CREATE TABLE ZFIPOSITION (Z_PK,ZFISTATEMENT,ZUNIQUEID,ZUNIQUEIDTYPE,ZUNITS,ZDELETIONCOUNT);
+    INSERT INTO ZSECURITYID (Z_PK,ZSECURITY,ZUNIQUEID,ZUNIQUEIDTYPE) VALUES(7,11,'F','TEST');
+    INSERT INTO ZFISTATEMENT VALUES(88,3,0,42,0),(89,3,0,12,1);
+    INSERT INTO ZFIPOSITION VALUES (90,88,'F','TEST',0.12345678,0),
+        (91,88,'A','TEST',0.1,0),(92,89,'F','TEST',12,0),(93,88,'F','TEST',0,1);
+"""
+HEADER = 'date,account_id,position_id,measure,currency,value,places\n'
+
+
+class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.source = self.root / 'example.quickenbackup'
+        self.source.write_bytes(sample(EVIDENCE).getvalue())
+        self.refs = self.root / 'refs.csv'
+
+    def test_institution_sources_and_reader_limitation(self):
+        data = load(self.source)
+        obs = as_of(data)['observations']
+        self.assertEqual(len(obs), 4)
+        by_key = {o['source_key']: o for o in obs}
+        self.assertEqual(by_key['position:90']['status'], 'exact')
+        self.assertEqual(by_key['position:91']['status'], 'unmapped')
+        self.assertEqual(by_key['available:88']['status'], 'context')
+        self.assertEqual(by_key['ledger:2']['status'], 'ambiguous')
+        self.assertFalse(as_of(data,'2001-01-02')['observations'])
+        export = self.root / 'reader.sqlite'
+        with quicken.open_backup(self.source) as db:
+            quicken.export(db, export)
+        without = as_of(load(export))
+        self.assertEqual(without['observations'], [])
+        self.assertEqual(without['cash'], as_of(data)['cash'])
+
+    def test_duplicate_identifiers_and_zero(self):
+        more = """
+        INSERT INTO ZSECURITY (Z_PK) VALUES(12);
+        INSERT INTO ZPOSITION (Z_PK,ZACCOUNT,ZSECURITY) VALUES (13,3,12);
+        INSERT INTO ZSECURITYID (Z_PK,ZSECURITY,ZUNIQUEID,ZUNIQUEIDTYPE) VALUES(8,12,'F','TEST');
+        UPDATE ZFIPOSITION SET ZUNITS=0 WHERE Z_PK=90;
+        """
+        self.source.write_bytes(sample(EVIDENCE+more).getvalue())
+        obs = as_of(load(self.source))['observations']
+        self.assertEqual([o['status'] for o in obs if o['measure']=='units'], ['unmapped','unmapped'])
+        self.source.write_bytes(sample(EVIDENCE+"UPDATE ZFIPOSITION SET ZUNITS=0;").getvalue())
+        obs = as_of(load(self.source))['observations']
+        self.assertEqual(next(o['status'] for o in obs if o['source_key']=='position:90'), 'ambiguous')
+
+    def test_report_precision_sign_and_conflicts(self):
+        self.refs.write_text(HEADER +
+            '2001-01-01,3,12,units,,0.1235,4\n'
+            '2001-01-01,3,12,basis,USD,34.25,\n'
+            '2001-01-01,1,,cash,EUR,-22.3,\n'
+            '2001-01-01,1,,cash,EUR,22.3,\n'
+            '2001-01-01,2,,cash,USD,15,\n'
+            '2001-01-01,3,,cash,USD,0,\n'
+            '2000-12-31,1,,cash,EUR,-0.30,\n')
+        data = load(self.source, self.refs)
+        obs = [o for o in as_of(data)['observations'] if o['source']=='report']
+        self.assertEqual([o['status'] for o in obs],
+                         ['precision','difference','conflict','conflict','currency','difference'])
+        self.assertEqual(obs[1]['delta'], '1')
+        self.assertEqual(obs[-1]['delta'], '-35.25')
+        self.assertEqual(as_of(data, '2000-12-31')['observations'][0]['status'], 'exact')
+
+    def test_invalid_reports(self):
+        for line in ['wrong,3,12,units,,12,', '2001-01-01,3,12,units,,1e9,',
+                     '2001-01-01,3,12,units,,nan,', '2001-01-01,3,,cash,USD,5.012,2',
+                     '2001-01-01,3,,cash,USD,0,-1']:
+            self.refs.write_text(HEADER+line+'\n')
+            with self.assertRaises(ValueError):
+                load(self.source, self.refs)
+
+    def test_cli_privacy_and_details(self):
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(server.main(['reconcile', str(self.source)]), 0)
+            self.assertNotIn('Savings',out.getvalue())
+            self.assertIn('institution',out.getvalue())
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(server.main(['reconcile', str(self.source), '--as-of', '2000-12-31', '--json']), 0)
+            self.assertEqual(json.loads(out.getvalue())['date'], '2000-12-31')
+        with redirect_stderr(StringIO()):
+            self.assertEqual(server.main(['reconcile', str(self.source), '--as-of', 'invalid']),1)

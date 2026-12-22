@@ -96,6 +96,7 @@ def as_of(data, day=None):
     return {"date": day, "cash": cash,
             "holdings": list(latest(data, "position_history", "position_id", day).values()),
             "lots": list(latest(data, "lot_history", "lot_id", day).values()),
+            "observations": [o for o in records(data, "observations") if o["date"] == day],
             "findings": [f for f in records(data, "findings") if f["date"] <= day]}
 
 

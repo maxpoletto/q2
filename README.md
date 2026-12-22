@@ -164,3 +164,28 @@ The HTTP tests need permission to bind a loopback port. Browser tests in
 `node tests/browser.cjs` additionally require Playwright for Node and its
 Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.
 These tests generate synthetic data and never use your financial files.
+
+## Reconcile at a date
+
+```sh
+python3 -m q2 reconcile data/example.quickenbackup --as-of 2025-12-31
+python3 -m q2 reconcile data/register.sqlite --json
+```
+
+The default date is the last entered transaction. The summary shows counts
+only. **JSON contains private values and identifiers.** Use it to identify
+the accounts and positions for optional report comparisons. Pass
+`--references data/checks.csv` to the register or reconcile command. Example
+normalized CSV with synthetic records
+
+```csv
+date,account_id,position_id,measure,currency,value,places
+2025-12-31,1,,cash,EUR,-35.25,2
+2025-12-31,2,15,units,,12.345,3
+2025-12-31,2,15,basis,USD,100.00,2
+```
+
+Use the IDs for the opened file. Leave places blank for exact comparison.
+Specify places only for known report rounding (half-even). See
+[reconciliation](docs/reconciliation.md) for limits. No independent report
+is assumed. A balance calculated from recorded activity may be incomplete.

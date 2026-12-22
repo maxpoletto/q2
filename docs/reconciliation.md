@@ -29,3 +29,20 @@ a second time. The first divergent transaction is flagged once per period
 of disagreement. Unknown actions and placeholder adjustments remain visible.
 These checks test consistency inside the source. They don't reconstruct
 tax basis independently.
+
+## Dated evidence
+
+The backup adapter extracts dated institution ledger balances, closing
+balances, available cash and position units, excluding deleted statements.
+Positions require a unique security identifier within an account. Unmapped
+rows remain visible. Available cash and closing balances provide context.
+A possible default zero or a ledger posting gap prevents an exact match.
+A reader SQLite export lacks this evidence.
+
+The optional normalized report columns are `date,account_id,position_id,measure,currency,value,places`.
+Mappings use IDs in the input file. Keep currency empty for units and
+position ID empty for account cash. Dates are inclusive ISO calendar days.
+A supplied decimal precision uses round-half-even. Differences are calculated
+minus reference. A different day, incompatible currency, missing history or
+uncertain calculation cannot produce a verified match. Conflicting references
+are retained. Institution data and report evidence remain distinct.
