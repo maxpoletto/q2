@@ -21,6 +21,7 @@ Q2 supplies its own styles.
 ## Verification
 
 The installed command and the module entry point have been exercised on
-Linux with Python 3.14. Browser checks use Chromium, including a narrow
-viewport and a synthetic register with 40,006 transactions. macOS and
-Windows still need platform testing.
+Linux with Python 3.14. The installed command opens and reopens a Quicken
+backup, reader export and restored native file. Browser checks use Chromium,
+including an empty native file, a narrow viewport and a synthetic register
+with 40,006 transactions. macOS and Windows still need platform testing.

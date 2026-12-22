@@ -2,7 +2,8 @@
 
 Browse a native Q2 file, a Quicken for Mac backup or a reader SQLite export
 in a local, read-only register. Use Python 3.11+ with SQLite 3.37+ and
-serialization support, and a modern browser. There are no third-party runtime packages.
+serialization support, and a modern browser. There are no third-party
+runtime packages.
 The reader has been tested with Quicken for Mac 9.2.2.
 
 ## Open a register
@@ -16,7 +17,8 @@ python3 -m q2 data/*.quickenbackup
 ```
 
 To install the `q2` command, run `python3 -m pip install .` from the project
-root in a virtual environment. On Windows use `py` in place of `python3`
+root in a virtual environment. You can always substitute `python3 -m q2`
+for `q2` in this checkout. On Windows use `py` in place of `python3`
 and give the full file name. Quote paths containing spaces.
 
 ```sh
@@ -47,7 +49,7 @@ python3 -m q2 data/main.q2
 ```
 
 The import prints a count of source records and findings to review. It
-preserves the recorded history, including discrepancies. Check **Migration
+preserves the recorded history, including discrepancies. Open **Migration
 checks** and **Reconciliation** before relying on balances. The browser
 is read-only, including for new files.
 
@@ -58,8 +60,8 @@ That export lacks the institution observations. To include normalized
 `--references data/checks.csv` with the input file's IDs.
 
 **Q2 files contain unencrypted financial data.** Use a private directory.
-Each command creates a new file, requires a filesystem supporting hard links
-and refuses to replace an existing path. Native files use fixed-point
+File creation and import require a filesystem supporting hard links
+and refuse to replace an existing path. Native files use fixed-point
 integers for money, units, basis, prices and exchange rates. An amount
 outside the supported range or precision stops the import. See the
 [native file design](docs/native.md) for details.
@@ -103,6 +105,37 @@ outside Q2's scope, so retain it too.
 
 The register loads once and uses no remote services. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
+
+## Reconcile at a date
+
+```sh
+python3 -m q2 reconcile data/main.q2
+python3 -m q2 reconcile data/main.q2 --as-of 2025-12-31
+python3 -m q2 reconcile data/main.q2 --json
+```
+
+The default date is the last entered transaction. The summary shows counts
+and flags reference dates worth reviewing. **JSON contains private values
+and identifiers.** Use it to identify the accounts and positions for
+optional report comparisons. Pass `--references data/checks.csv` to the
+register or reconcile command. Q2 expects a normalized CSV like this
+synthetic example.
+
+```csv
+date,account_id,position_id,measure,currency,value,places
+2025-12-31,1,,cash,EUR,-35.25,2
+2025-12-31,2,15,units,,12.345,3
+2025-12-31,2,15,basis,USD,100.00,2
+```
+
+Copy IDs exactly as shown for the opened file, without adding leading
+zeros. Q2 assigns new IDs during import and keeps the mapping to the
+originals. Leave places blank for exact comparison.
+Specify places only for known report rounding (half-even). See
+[reconciliation](docs/reconciliation.md) for limits. A comparison applies
+only to its effective date. Cash follows entered dates, while posting
+gaps can prevent comparison with a bank. Remaining cost basis follows
+recorded lot changes. Independent reports can help verify both.
 
 ## Quicken command-line reader
 
@@ -212,31 +245,3 @@ The HTTP tests need permission to bind a loopback port. Browser tests in
 `node tests/browser.cjs` additionally require Playwright for Node and its
 Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.
 These tests generate synthetic data and never use your financial files.
-
-## Reconcile at a date
-
-```sh
-python3 -m q2 reconcile data/example.quickenbackup --as-of 2025-12-31
-python3 -m q2 reconcile data/register.sqlite --json
-```
-
-The default date is the last entered transaction. The summary shows counts
-and flags reference dates worth reviewing. **JSON contains private values
-and identifiers.** Use it to identify
-the accounts and positions for optional report comparisons. Pass
-`--references data/checks.csv` to the register or reconcile command. Example
-normalized CSV with synthetic records
-
-```csv
-date,account_id,position_id,measure,currency,value,places
-2025-12-31,1,,cash,EUR,-35.25,2
-2025-12-31,2,15,units,,12.345,3
-2025-12-31,2,15,basis,USD,100.00,2
-```
-
-Copy IDs exactly as shown for the opened file, without adding leading
-zeros. Q2 assigns new IDs during import and
-keeps the mapping to the originals. Leave places blank for exact comparison.
-Specify places only for known report rounding (half-even). See
-[reconciliation](docs/reconciliation.md) for limits. No independent report
-is assumed. A balance calculated from recorded activity may be incomplete.
