@@ -131,3 +131,42 @@ class NativeTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             native.import_file(reader, self.path)
         self.assertFalse(self.path.exists())
+
+    def test_investment_quotes_and_evidence(self):
+        from test_evidence import EVIDENCE, HEADER
+        from test_reconcile import HISTORY
+        self.source.write_bytes(sample(HISTORY+EVIDENCE+"""
+            UPDATE ZSECURITYQUOTE SET ZCLOSINGPRICE=1.2345678901234567, ZVOLUME=500000000000;
+            INSERT INTO ZSECURITYQUOTEDETAIL (Z_PK,ZSECURITYQUOTE,ZDATASOURCE,ZCLOSINGPRICE)
+                VALUES(1,16,'A',3.12),(2,16,'B',4.28);
+            INSERT INTO ZFOREXQUOTE (Z_PK,ZFROMCURRENCY,ZTOCURRENCY,ZQUOTEDATE,ZEXCHANGERATE)
+                VALUES(8,'USD','EUR',0,1.000000123456);
+            INSERT INTO ZLOTASSIGNMENT (Z_PK,ZSOURCETRANSACTION,ZDESTINATIONTRANSACTION,
+                ZLOTMOD,ZUNITS) VALUES(1,110,111,17,0.05);
+        """).getvalue())
+        refs = self.root / 'checks.csv'
+        refs.write_text(HEADER+'2001-01-01,3,12,basis,USD,35.25,2\n')
+        native.import_file(self.source, self.path, refs)
+        with native.open_file(self.path) as db:
+            for table, expected in [('securities',1), ('positions',1), ('investment_events',5),
+                                    ('lots',2), ('lot_changes',5), ('lot_assignments',1),
+                                    ('prices',1), ('security_splits',1), ('price_details',2),
+                                    ('fx_quotes',1), ('observations',5)]:
+                self.assertEqual(db.execute(f'SELECT count(*) FROM {table}').fetchone()[0],expected)
+            price = db.execute("SELECT close,close_scale,volume,volume_scale FROM prices").fetchone()
+            self.assertEqual(tuple(price), (12345678901234567,16,500000000000,0))
+            self.assertEqual(tuple(db.execute("SELECT rate,rate_scale FROM fx_quotes").fetchone()),
+                             (1000000123456,12))
+            self.assertEqual(tuple(db.execute("""SELECT value,value_scale,places FROM observations
+                WHERE source='report'""").fetchone()), (3525,2,2))
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertFalse(db.execute("""SELECT name FROM sqlite_schema
+                WHERE type='table' AND (sql LIKE '% REAL%' OR sql LIKE '% NUMERIC%')""").fetchall())
+
+    def test_investment_overflow_and_excess_precision(self):
+        for update in ['UPDATE ZLOTMOD SET ZAFTERUNITS=1e-19',
+                       'UPDATE ZSECURITYQUOTE SET ZCLOSINGPRICE=1e-19']:
+            self.source.write_bytes(sample(update).getvalue())
+            with self.assertRaisesRegex(BackupError, 'source ID'):
+                native.import_file(self.source, self.path)
+            self.assertFalse(self.path.exists())

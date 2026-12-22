@@ -3,11 +3,13 @@
 from datetime import datetime, timezone
 import json
 
-from . import fixed, quicken
+from . import fixed, quicken, snapshot
 from .quicken import BackupError
 
 
 LEDGER = ('accounts', 'payees', 'actions', 'tags', 'downloads', 'transactions', 'entries')
+INVESTMENTS = ('securities', 'security_ids', 'positions', 'lots', 'lot_changes',
+               'lot_assignments', 'prices', 'price_details', 'security_splits', 'exchange_rates')
 MONEY = set('''amount commission fees taxes withholding state_withholding cost_basis
                placeholder_target_balance placeholder_cost_basis initial_cost_basis
                latest_cost_basis before_cost_basis after_cost_basis after_position_cost_basis'''.split())
@@ -19,7 +21,7 @@ DOMAINS = {**dict.fromkeys(MONEY, 0), **dict.fromkeys(UNITS, 1)}
 
 def scales_for(source):
     scales = [8, 8]
-    for entity in LEDGER:
+    for entity in LEDGER + INVESTMENTS:
         fields = [c[1] for c in source.execute(f'PRAGMA table_info({entity})') if c[1] in DOMAINS]
         if fields:
             for row in source.execute(f"SELECT id,{','.join(fields)} FROM {entity}"):
@@ -77,6 +79,8 @@ class Migration:
             for assigned, row in enumerate(self.source.execute(query), 1):
                 record = dict(row)
                 target = 'categories' if record.get('entity') == 'CategoryTag' else entity
+                if entity == 'exchange_rates':
+                    target = 'fx_quotes'
                 ids[row['id']] = assigned
                 yield (self.batch, entity, row['id'], record.get('guid'),
                        record.get('quicken_id'), target, assigned)
@@ -89,6 +93,7 @@ class Migration:
         relations.pop("currency", None)
         if 'id' in names:
             relations['id'] = target
+        pairs = [name.removesuffix('_scale') for name in names if name.endswith('_scale')]
         numeric = {key: self.scales[DOMAINS[key]] for key in names if key in DOMAINS}
 
         def converted():
@@ -101,8 +106,14 @@ class Migration:
                     for key, scale in numeric.items():
                         if values[key] is not None:
                             values[key] = fixed.encode(quicken.decimal_value(values[key]), scale)
+                    for key in pairs:
+                        number = values[key]
+                        if number is not None:
+                            number = quicken.decimal_value(number)
+                        values[key], values[key + '_scale'] = fixed.coefficient(number)
                 except (ValueError, KeyError) as exc:
-                    raise BackupError(f"{target}.{key} at source ID {row['id']}: {exc}") from exc
+                    source_id = dict(row).get('id', dict(row).get('entry_id'))
+                    raise BackupError(f"{target}.{key} at source ID {source_id}: {exc}") from exc
                 yield tuple(values[name] for name in names)
         return self.db.executemany(f"INSERT INTO {target} VALUES({','.join('?' for _ in names)})",
                                    converted()).rowcount
@@ -143,14 +154,48 @@ class Migration:
             SELECT * FROM transfers WHERE status<>'paired'
         """))
 
+    def investments(self):
+        self.ids['fx_quotes'] = self.ids['exchange_rates']
+        for name in INVESTMENTS:
+            target = 'fx_quotes' if name == 'exchange_rates' else name
+            self.insert(target, self.source.execute(f'SELECT * FROM {name}'))
+        self.insert('investment_events', self.source.execute("""
+            SELECT t.*, t.id transaction_id, r.investment_action
+            FROM transactions t LEFT JOIN register r ON r.id=t.id
+            WHERE t.entity='InvestmentTransaction' OR t.position_id IS NOT NULL
+                OR t.units IS NOT NULL OR t.cost_basis IS NOT NULL
+        """))
+
+    def evidence(self, observations):
+        for obs in observations:
+            account, position = obs['account_id'], obs['position_id']
+            try:
+                value, scale = fixed.coefficient(obs['value'])
+            except ValueError as exc:
+                raise BackupError(f"Observation at source ID {obs['source_key']}: {exc}") from exc
+            self.db.execute("""
+                INSERT INTO observations(batch_id,source,source_key,date,measure,account_id,
+                  position_id,currency,places,original_account_id,original_position_id,value,value_scale)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, (self.batch,obs['source'],obs['source_key'],obs['date'],obs['measure'],
+                  self.ids['accounts'].get(int(account)) if account else None,
+                  self.ids['positions'].get(int(position)) if position else None,
+                  obs['currency'],obs['places'],account,position,value,scale))
+
     def run(self, kind, digest, observations):
         self.db.execute('INSERT INTO import_batches VALUES (?,?,?,1,?)',
                         (self.batch, kind, digest, datetime.now(timezone.utc).isoformat()))
-        for entity in LEDGER:
+        for entity in LEDGER + INVESTMENTS:
             self.allocate(entity)
         self.ids['categories'] = self.ids['tags']
         self.ledger()
-        for code, findings in quicken.migration_checks(self.source).items():
+        self.investments()
+        self.evidence(observations)
+        data = snapshot.snapshot(self.source, observations)
+        for finding in data["findings"]["rows"]:
+            self.db.execute('INSERT INTO import_findings(batch_id,code,source_keys) VALUES(?,?,?)',
+                            (self.batch, finding[1], json.dumps(finding[2:])))
+        for code, findings in data["checks"].items():
             if isinstance(findings, list):
                 self.db.executemany('INSERT INTO import_findings(batch_id,code,source_keys) VALUES(?,?,?)',
                                     ((self.batch, code, json.dumps(keys)) for keys in findings))

@@ -22,3 +22,14 @@ Unpaired references are preserved separately. Matching an institution
 download to multiple transactions remains possible. External IDs are
 indexed and need not be unique. Unrecognized transaction entities remain
 outside the account register. Categories are checked for cycles.
+
+Investment events remain attached to the cash transaction by ID. Events
+retain placeholders and explicit ratios. Both lot state and dated changes
+survive import. Prices, alternate quote sources, volume, FX rates, split
+ratios and evidence use local coefficient and scale pairs. For instance
+a stored close of 12345 with close_scale 4 represents 1.2345.
+
+Observation mappings follow the new account and position keys. The original
+identifiers remain available in the observations table. Import findings
+use source keys so they can be traced to the reader. Reconciliation is
+recomputed from ledger rows when the file opens.
