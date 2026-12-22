@@ -1,0 +1,112 @@
+from contextlib import redirect_stderr, redirect_stdout
+import gzip
+from http.client import HTTPConnection
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from unittest.mock import patch
+
+from q2 import server
+from test_quicken import sample
+
+
+class LocalServerTests(unittest.TestCase):
+    def setUp(self):
+        self.httpd = server.RegisterServer({"test": "private memo"})
+        self.addCleanup(self.httpd.server_close)
+        worker = Thread(target=self.httpd.serve_forever, args=(0.01,))
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(self.httpd.shutdown)
+        self.origin, token = self.httpd.url.split('/#')
+        self.auth = {'Authorization': 'Bearer ' + token}
+
+    def request(self, path='/snapshot', method='GET', **headers):
+        client = HTTPConnection(*self.httpd.server_address, timeout=3)
+        try:
+            client.request(method, path, headers=headers)
+            response = client.getresponse()
+            body = response.read()
+            self.assertIn('no-store', response.getheader('Cache-Control'))
+            self.assertIsNone(response.getheader('Access-Control-Allow-Origin'))
+            return response, body
+        finally:
+            client.close()
+
+    def test_private_endpoint(self):
+        self.assertTrue(self.origin.startswith('http://127.0.0.1:'))
+        response, body = self.request(Origin=self.origin, **self.auth)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader('Content-Encoding'), 'gzip')
+        self.assertEqual(json.loads(gzip.decompress(body)), {"test": "private memo"})
+        for headers in [{}, {'Authorization': 'Bearer wrong'}, {**self.auth, 'Host': 'other'},
+                        {**self.auth, 'Origin': 'null'}, {**self.auth, 'Origin': 'https://other'}]:
+            with self.subTest(headers=list(headers)), redirect_stderr(StringIO()) as errors:
+                response, body = self.request(**headers)
+                self.assertEqual(response.status, 403)
+                self.assertNotIn(b'private', body)
+                self.assertEqual(errors.getvalue(), '')
+
+    def test_asset_access(self):
+        response, page = self.request('/')
+        self.assertEqual(response.status, 200)
+        self.assertIn("default-src 'none'", response.getheader('Content-Security-Policy'))
+        self.assertNotIn(b'private memo', page)
+        self.assertNotIn(self.httpd.url.split('#')[1].encode(), page)
+        for path in ['/../quicken.sql', '/data/', '/.git', '/snapshot?auth=x', '/%2e%2e']:
+            self.assertEqual(self.request(path, **self.auth)[0].status, 404)
+        for method in ['PUT', 'HEAD', 'OPTIONS', 'POST', 'DELETE']:
+            self.assertEqual(self.request(method=method, **self.auth)[0].status, 405)
+
+
+class LaunchTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.source = self.home / 'test été.quickenbackup'
+        self.source.write_bytes(sample().getvalue())
+        home = patch('pathlib.Path.home', return_value=self.home)
+        home.start()
+        self.addCleanup(home.stop)
+
+    def launch(self, *args, browser=True):
+        with patch.object(server.RegisterServer, 'serve_forever', side_effect=KeyboardInterrupt), \
+             patch('webbrowser.open', return_value=browser) as open_browser, \
+             redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            status = server.main(list(map(str, args)))
+        self.assertNotIn(str(self.source), err.getvalue())
+        return status, open_browser, out.getvalue()
+
+    def test_config_and_recovery(self):
+        self.assertEqual(self.launch()[0], 0)
+        config = self.home / '.config' / 'q2' / 'last-file'
+        self.assertFalse(config.exists())
+        status, launched, out = self.launch(self.source)
+        self.assertEqual(status, 0)
+        self.assertTrue(launched.called)
+        self.assertNotIn('#', out)
+        self.assertEqual(config.read_text('utf-8'), str(self.source.resolve()))
+        with patch('q2.server.load', wraps=server.load) as load:
+            self.assertEqual(self.launch()[0], 0)
+            load.assert_called_once_with(self.source.resolve())
+        bad = self.home / 'other'
+        self.assertEqual(self.launch(bad)[0], 1)
+        self.assertFalse(bad.exists())
+        self.assertEqual(config.read_text('utf-8'), str(self.source.resolve()))
+        self.source.unlink()
+        self.assertEqual(self.launch()[0], 0)
+        self.assertFalse(self.source.exists())
+
+    def test_browser_fallback(self):
+        status, launched, out = self.launch('--no-browser', self.source)
+        self.assertEqual(status, 0)
+        self.assertFalse(launched.called)
+        self.assertIn('/#', out)
+        status, launched, out = self.launch(browser=False)
+        self.assertTrue(launched.called)
+        self.assertEqual(status, 0)
+        self.assertIn('/#', out)

@@ -5,3 +5,7 @@ __pycache__/
 *.quicken/
 *.sqlite*
 *.db
+/build/
+/dist/
+*.egg-info/
+.coverage

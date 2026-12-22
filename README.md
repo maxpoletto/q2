@@ -1,4 +1,10 @@
-# Quicken for Mac backup reader
+# Q2
+
+Run `python3 -m q2 data/*.quickenbackup` or `python3 -m q2 data/register.sqlite`
+to open a read-only snapshot in the default browser. See [local launch](docs/launcher.md)
+for installation and privacy details.
+
+## Quicken for Mac backup reader
 
 Read the financial records in an unencrypted `.quickenbackup` locally. The
 reader has been tested with Quicken for Mac 9.2.2. It uses Python 3.11 or
