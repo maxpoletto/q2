@@ -142,6 +142,7 @@ def _holdings(data, register, issue):
     # Boundary checks deliberately run on their own day, never at earlier cutoffs.
     events = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     boundaries = defaultdict(list)
+    broken_changes = defaultdict(list)
     for t in register:
         if not t['investment']:
             continue
@@ -167,6 +168,15 @@ def _holdings(data, register, issue):
         if lot and lot['position_id'] in positions:
             pid = lot['position_id']
             events[pid][change['transaction_date'] or ''][change['transaction_id']].append(change)
+        else:
+            tid = change['transaction_id']
+            t = transactions.get(tid, {})
+            pid, day = t.get('position_id'), change['transaction_date']
+            if pid in positions:
+                events[pid][day or '']
+                broken_changes[pid, day or ''].append((tid, change['lot_id']))
+            else:
+                issue(day, 'change_link', t.get('account_id'), tid, pid, change['lot_id'])
     splits = defaultdict(set)
     for split in records(data, 'security_splits'):
         if split['split_date']:
@@ -201,6 +211,8 @@ def _holdings(data, register, issue):
                 flag('split_review')
             if not day:
                 flag('missing_date')
+            for tid, lid in broken_changes[pid, day]:
+                flag('change_link', tid, lid)
             if len(set(map(order, groups))) < len(groups):
                 flag('ambiguous_order')
             touched = defaultdict(list)
@@ -218,8 +230,11 @@ def _holdings(data, register, issue):
                     if lid in states:
                         if states[lid] != before:
                             flag('discontinuity', tid, lid)
-                    elif any(v not in (0, None) for v in before):
-                        flag('discontinuity', tid, lid)
+                    else:
+                        if not lots[lid]['initial_date']:
+                            flag('missing_date', tid, lid)
+                        if any(v not in (0, None) for v in before):
+                            flag('discontinuity', tid, lid)
                     if None in after:
                         flag('incomplete_lot', tid, lid)
                     states[lid] = after
@@ -228,7 +243,10 @@ def _holdings(data, register, issue):
                 totals = _totals(states)
                 # Link divergence to the movement that caused it, rather
                 # than repeating the same difference on every later date.
-                differs = register_units is not None and register_units != (totals[0] or 0)
+                if not states and register_units:
+                    flag('incomplete_lot', tid)
+                differs = (register_units is not None and totals[0] is not None
+                           and register_units != totals[0])
                 if differs and not divergent:
                     flag('unit_mismatch', tid)
                 divergent = differs

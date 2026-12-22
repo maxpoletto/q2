@@ -19,7 +19,9 @@ are diagnostic and do not change the register date.
 Each lot history follows transaction date and parent order. The engine
 checks before/after continuity, dated opening and closing records, and
 the position totals after each transaction. Missing history stays unknown.
-A conflicting order or discontinuity marks the position as uncertain.
+A conflicting order, orphaned change or discontinuity marks the linked
+position as uncertain. Unknown units trigger a missing-history review.
+Only known quantities participate in numeric discrepancy checks.
 Use the dated state for historical units and remaining recorded basis.
 The current lot snapshot is only a check on its own effective date.
 

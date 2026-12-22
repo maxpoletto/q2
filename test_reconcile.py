@@ -142,3 +142,49 @@ class HoldingsTests(unittest.TestCase):
         self.assertEqual([f['transaction_id'] for f in findings if f['code']=='unit_mismatch'],
                          ['104'])
         self.assertEqual(data['position_history']['rows'][-1][3], '0.34691356')
+
+    def test_unknown_lot_units_are_distinct_from_zero(self):
+        r = as_of(read("""
+            UPDATE ZLOTMOD SET ZAFTERUNITS=NULL;
+            UPDATE ZLOT SET ZINITIALUNITS=NULL, ZLATESTUNITS=NULL;
+        """))
+        self.assertIsNone(r['holdings'][0]['units'])
+        codes = {f['code'] for f in r['findings']}
+        self.assertIn('incomplete_lot', codes)
+        self.assertNotIn('unit_mismatch', codes)
+
+    def test_missing_opening_dates_and_orphan_lot_changes(self):
+        data = read("""
+            UPDATE ZLOT SET ZINITIALTRANSACTIONDATE=NULL;
+            INSERT INTO ZLOT(Z_PK,ZPOSITION) VALUES(99,888);
+            INSERT INTO ZLOTMOD (Z_PK,ZLOT,ZTRANSACTION,ZTRANSACTIONDATE) VALUES(70,777,104,0);
+            INSERT INTO ZLOTMOD (Z_PK,ZLOT,ZTRANSACTION,ZTRANSACTIONDATE) VALUES(71,888,999,0);
+        """)
+        issues = as_of(data)['findings']
+        self.assertIn('99', {r['lot_id'] for r in issues if r['code']=='missing_position'})
+        self.assertIn('14', {r['lot_id'] for r in issues if r['code']=='missing_date'})
+        self.assertIn('777', {r['lot_id'] for r in issues if r['code']=='change_link'})
+        self.assertIn('888', {r['lot_id'] for r in issues if r['code']=='change_link'})
+        self.assertTrue(as_of(data)['holdings'][0]['uncertain'])
+
+    def test_split_metadata_never_multiplies_lot_units(self):
+        data = read("""
+            INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
+                VALUES(1,11,NULL,2,1),(2,11,-86400,2,1),(3,11,86400,2,1);
+        """)
+        self.assertFalse(as_of(data,'2000-12-31')['holdings'])
+        r = as_of(data,'2001-01-02')
+        self.assertEqual(r['holdings'][0]['units'],'0.12345678')
+        self.assertIn('split_review', {f['code'] for f in r['findings']})
+
+    def test_inexact_split_undated_changes_and_unknown_movements(self):
+        for statement, expected in [
+            ('UPDATE ZTRANSACTION SET ZDENOMINATOR=3 WHERE Z_PK=112', 'split_review'),
+            ('UPDATE ZTRANSACTION SET ZTYPE=999 WHERE Z_PK=110', 'uncertain_units'),
+            ('UPDATE ZLOTMOD SET ZTRANSACTIONDATE=NULL WHERE Z_PK=15','change_link'),
+            ('UPDATE ZLOTMOD SET ZBEFOREUNITS=-1 WHERE Z_PK=15','discontinuity'),
+        ]:
+            with self.subTest(statement=statement):
+                r = as_of(read(HISTORY+statement))
+                self.assertTrue(r['holdings'][0]['uncertain'])
+                self.assertIn(expected, {f['code'] for f in r['findings']})
