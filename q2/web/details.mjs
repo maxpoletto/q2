@@ -66,7 +66,7 @@ export function inspector(model, highlight, restore) {
         stack.length = 0;
         highlight(null);
         panel.close();
-        if (id) restore(id);
+        restore(id);
     }
     back.onclick = () => { stack.pop(); render(); };
     close.onclick = dismiss;

@@ -10,6 +10,8 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
     const current = () => body.querySelector('tr[aria-current=true]');
     let lastButton;
     body.addEventListener('focusin', event => { lastButton = event.target; });
+    const scroller = body.closest('.sortable-table-wrapper');
+    let checkOrigin;
 
     // SortableTable replaces the entire tbody contents when changing pages.
     // Resolve an index against the filtered data before looking up a DOM row.
@@ -23,6 +25,10 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
 
     function highlight(id) {
         current()?.removeAttribute('aria-current');
+        if (!panel.open && !id) {
+            // Migration checks can lead to a transaction on a distant page.
+            checkOrigin = {page:table.currentPage, scroll:scroller.scrollTop};
+        }
         if (!id) return;
         const index = table.data.findIndex(row => row[0] === id);
         const row = $('reconciliation').open ? body.querySelector('tr[data-index="' + index + '"]')
@@ -31,7 +37,11 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
     }
 
     function restore(id) {
-        if (!$('reconciliation').open) {
+        if (checkOrigin) {
+            table.goToPage(checkOrigin.page);
+            scroller.scrollTop = checkOrigin.scroll;
+            checkOrigin = null;
+        } else if (id && !$('reconciliation').open) {
             const index = table.data.findIndex(row => row[0] === id);
             reveal(index)?.querySelector('button').focus({preventScroll:true});
         }

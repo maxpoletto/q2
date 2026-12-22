@@ -64,8 +64,9 @@ The register highlights the transaction by ID within the filtered sort
 order. Adjacent navigation changes pages as necessary, then resolves the
 newly rendered row. It replaces the current detail view in the stack.
 Following a transfer or lot link pushes a view. A hidden transaction can
-be inspected without changing the filters. Imported labels and notes are
-rendered as text.
+be inspected without changing the filters. Closing migration checks
+restores the original page and scroll position even when a finding led to
+another page. Imported labels and notes are rendered as text.
 
 Keyboard navigation uses focus on ordinary account and transaction buttons.
 Moving through accounts leaves the current selection in place until Enter.

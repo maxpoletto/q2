@@ -195,6 +195,13 @@ async function run(browser, mode) {
             assert.equal(await currentId(), await rows.nth(8).locator('button').getAttribute('data-id'));
             await button('Close').click();
             assert.equal(await scroller.evaluate(el => el.scrollTop), 300);
+            await page.locator('#checks').click();
+            await page.getByText('Unknown investment action', {exact:true}).click();
+            await page.locator('#details').getByText('Action 999', {exact:true}).click();
+            assert.equal(await currentId(), '105');
+            await button('Close').click();
+            assert.equal(await page.locator('.current-page-number').textContent(), '1');
+            assert.equal(await scroller.evaluate(el => el.scrollTop), 300);
             await rows.last().click();
             const last = await currentId();
             await key('ArrowDown');
@@ -293,6 +300,7 @@ async function run(browser, mode) {
             await page.locator('#closed').check();
             assert.match(await account(2).innerText(), /Closed/);
             assert.doesNotMatch(await account(2).innerText(), /Inactive/);
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/states.png'});
             assert.equal(await rows.count(), 6);
             await page.locator('#checks').click();
             await page.getByText('Unknown investment action', {exact:true}).click();
