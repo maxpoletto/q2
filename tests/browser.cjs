@@ -63,6 +63,55 @@ with RegisterServer(None if sys.argv[1]=='empty' else data) as httpd:
     return {child, url: url.toString().trim()};
 }
 
+async function testReload(browser) {
+    const {child, url} = await serve('small');
+    const context = await browser.newContext();
+    context.setDefaultTimeout(5000);
+    try {
+        const page = await context.newPage();
+        const clean = new URL('/', url).href;
+        const register = page.locator('#register tbody');
+        await page.addInitScript(() => {
+            if (location.hash) sessionStorage.setItem('q2.token', 'stale');
+        });
+        await page.goto(url);
+        await register.waitFor();
+        assert.equal(page.url(), clean);
+        await page.reload();
+        await page.locator('#register tbody, #status:has-text("Could not load")').waitFor();
+        assert.ok(await register.isVisible(), 'The register should survive reload');
+        assert.equal(page.url(), clean);
+        assert.equal(await page.locator('#register tbody tr').count(), 5);
+        assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), ['q2.token']);
+        assert.equal(await page.evaluate(() => localStorage.length), 0);
+        assert.deepEqual(await context.cookies(), []);
+
+        const other = await context.newPage();
+        await other.goto(clean);
+        await other.getByText(/Reopen the private launch link/).waitFor();
+        assert.equal(await other.evaluate(() => sessionStorage.length), 0);
+
+        await page.evaluate(() => sessionStorage.setItem('q2.token', 'expired'));
+        await page.reload();
+        await page.getByText(/Reopen the private launch link/).waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+
+        const blocked = await context.newPage();
+        await blocked.addInitScript(() => Object.defineProperty(window, 'sessionStorage', {
+            get() { throw new DOMException('Storage disabled', 'SecurityError'); },
+        }));
+        await blocked.goto(url);
+        await blocked.locator('#register tbody').waitFor();
+        assert.equal(blocked.url(), clean);
+        await blocked.reload();
+        await blocked.getByText(/Reopen the private launch link/).waitFor();
+        console.log('Passed reload');
+    } finally {
+        await context.close();
+        child.kill();
+    }
+}
+
 async function run(browser, mode) {
     const {child, url} = await serve(mode);
     const page = await browser.newPage({viewport: {width: 1340, height: 800}});
@@ -408,6 +457,7 @@ async function run(browser, mode) {
 (async () => {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
+        await testReload(browser);
         for (const mode of ['keyboard', 'native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
     } finally {
         await browser.close();

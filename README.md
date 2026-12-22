@@ -36,7 +36,10 @@ it shows opening instructions. Opening a file leaves its contents unchanged.
 Use `q2 --no-browser` to print a private launch link instead. Anyone with
 that link and access to your local server can read the register. Avoid
 sharing or logging it. Q2 removes the token from the address bar on load.
-After refreshing the tab, open the original link or launch Q2 again.
+You can refresh the same tab while Q2 is running. Refreshing reloads the
+register as it was when Q2 started. Restart Q2 to pick up file changes.
+To open a new tab, or if your browser blocks session storage, use the
+original private link or run `q2` again.
 
 ## Create a Q2 file
 

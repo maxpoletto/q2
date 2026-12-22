@@ -19,14 +19,22 @@ const date = new Intl.DateTimeFormat('en-US', {
 });
 
 async function fetchSnapshot() {
-    const token = location.hash.slice(1);
+    const key = 'q2.token';
+    const launchToken = location.hash.slice(1);
     history.replaceState(null, '', '/');
+    const token = launchToken || sessionStorage.getItem(key);
     if (!token) throw new Error('Launch link required');
     const response = await fetch('/snapshot', {
         headers: { Authorization: 'Bearer ' + token },
         redirect: 'error',
         cache: 'no-store',
     });
+    try {
+        if (launchToken && response.ok) sessionStorage.setItem(key, launchToken);
+        if (!launchToken && response.status === 403) sessionStorage.removeItem(key);
+    } catch {
+        // A private launch link still works when the browser blocks storage.
+    }
     if (!response.ok) throw new Error('Snapshot unavailable');
     return response.json();
 }
