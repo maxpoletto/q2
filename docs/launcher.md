@@ -12,3 +12,8 @@ host and port, with the same origin if specified. All assets are local and
 responses disallow caching. The server does not log requests. Keep the private
 link printed with `--no-browser` or on browser launch failure out of shared logs.
 Ctrl-C closes the server. Close the tab to discard its loaded data.
+
+The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
+repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged
+copy of `sortable-table/src/sortable-table.js` with the MIT license alongside.
+Q2 supplies its own styles.
