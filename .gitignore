@@ -1,0 +1,7 @@
+/data/
+/docs/plan/*.md
+__pycache__/
+*.quickenbackup
+*.quicken/
+*.sqlite*
+*.db
