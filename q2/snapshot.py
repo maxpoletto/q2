@@ -47,24 +47,35 @@ def snapshot(db):
             SELECT id, account_id, entered_date, posted_date, payee, action, note, fi_note,
                    check_number, reference, amount, currency, investment_action, security,
                    ticker, position_id, units, commission, cost_basis, acquisition_date,
-                   placeholder_account_id, placeholder_target_date,
+                   placeholder_account_id, placeholder_target_date, order_id,
+                   numerator, denominator, entity = 'InvestmentTransaction' AS investment,
                    CASE WHEN entity = 'InvestmentTransaction' THEN type_code END AS investment_code
             FROM register ORDER BY entered_date DESC, order_id DESC, id DESC
-        """, ("amount", "units", "commission", "cost_basis")),
+        """, ("amount", "units", "commission", "cost_basis", "numerator", "denominator")),
         "entries": _records(db, """
             SELECT id, transaction_id, category, amount, note, transfer_ref, transfer_status,
                    other_account_id, other_transaction_id
             FROM entry_details ORDER BY transaction_id, sequence, id
         """, ("amount",)),
         "lots": _records(db, """
-            SELECT id, position_id, acquisition_date, initial_units, initial_cost_basis,
+            SELECT id, position_id, acquisition_date, initial_date, latest_date, initial_units, initial_cost_basis,
                    latest_units, latest_cost_basis FROM lots ORDER BY id
         """, ("initial_units", "initial_cost_basis", "latest_units", "latest_cost_basis")),
         "changes": _records(db, """
-            SELECT id, lot_id, transaction_id, before_units, after_units,
+            SELECT id, lot_id, transaction_id, transaction_date, before_units, after_units,
+                   after_position_units, after_position_cost_basis,
                    before_cost_basis, after_cost_basis FROM lot_changes
             ORDER BY transaction_date, id
-        """, ("before_units", "after_units", "before_cost_basis", "after_cost_basis")),
+        """, ("before_units", "after_units", "before_cost_basis", "after_cost_basis",
+             "after_position_units", "after_position_cost_basis")),
+        "positions": _records(db, """
+            SELECT p.id, p.account_id, p.security_id, s.name, s.ticker
+            FROM positions p LEFT JOIN securities s ON p.security_id = s.id ORDER BY p.id
+        """),
+        "security_splits": _records(db, """
+            SELECT id, security_id, split_date, numerator, denominator
+            FROM security_splits ORDER BY split_date, id
+        """, ("numerator", "denominator")),
         "checks": quicken.migration_checks(db),
     })
 

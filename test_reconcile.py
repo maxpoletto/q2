@@ -63,3 +63,82 @@ class CashTests(unittest.TestCase):
                           if f['code'] in ('missing_date', 'missing_amount')}, {'100','102'})
         with self.assertRaises(ValueError):
             as_of(data, '2001-02-29')
+
+HISTORY = """
+    UPDATE ZTRANSACTION SET ZORDERID=1 WHERE Z_PK=104;
+    UPDATE ZLOTMOD SET ZAFTERPOSITIONUNITS=0.12345678, ZAFTERPOSITIONCOSTBASIS=35.25;
+    INSERT INTO ZTRANSACTION
+      (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZORDERID,ZAMOUNT,ZTYPE,ZPOSITION,ZUNITS,ZNUMERATOR,ZDENOMINATOR)
+      VALUES (110,50,3,86400,1,0,15,12,0.1,NULL,NULL),
+             (111,50,3,86400,2,5,19,12,-0.05,NULL,NULL),
+             (112,50,3,172800,1,0,23,12,0,2,1);
+    INSERT INTO ZLOT (Z_PK,ZPOSITION,ZINITIALTRANSACTIONDATE,ZINITIALUNITS,ZINITIALCOSTBASIS,
+                       ZLATESTTRANSACTIONDATE,ZLATESTUNITS,ZLATESTCOSTBASIS)
+      VALUES(22,12,86400,0.1,12,172800,0.1,6);
+    UPDATE ZLOT SET ZLATESTTRANSACTIONDATE=172800,ZLATESTUNITS=0.24691356 WHERE Z_PK=14;
+    INSERT INTO ZLOTMOD (Z_PK,ZLOT,ZTRANSACTION,ZTRANSACTIONDATE,ZBEFOREUNITS,ZAFTERUNITS,
+                         ZBEFORECOSTBASIS,ZAFTERCOSTBASIS,ZAFTERPOSITIONUNITS,ZAFTERPOSITIONCOSTBASIS)
+      VALUES (17,22,111,86400,0.1,0.05,12,6,0.17345678,41.25),
+             (18,22,110,86400,0,0.1,0,12,0.22345678,47.25),
+             (19,22,112,172800,0.05,0.1,6,6,0.34691356,41.25),
+             (20,14,112,172800,0.12345678,0.24691356,35.25,35.25,0.34691356,41.25);
+    INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
+      VALUES(1,11,172800,2,1);
+"""
+
+
+class HoldingsTests(unittest.TestCase):
+    def test_partial_sale_and_split_once(self):
+        data = read(HISTORY)
+        self.assertEqual(as_of(data, '1999-12-31')['lots'], [])
+        for day, units, basis in [('2001-01-01','0.12345678','35.25'),
+                                  ('2001-01-02','0.17345678','41.25'),
+                                  ('2001-01-03','0.34691356','41.25')]:
+            r = as_of(data, day)
+            position, = r['holdings']
+            self.assertEqual(position['units'], units)
+            self.assertEqual(position['register_units'], units)
+            self.assertEqual(position['cost_basis'], basis)
+            self.assertFalse(position['uncertain'])
+            self.assertEqual({i['code'] for i in r['findings']}, {'missing_position','unknown_action'})
+        self.assertEqual(as_of(data, '2001-01-01'), as_of(read(), '2001-01-01'))
+
+    def test_missing_history_cannot_borrow_future_snapshot(self):
+        data = read(HISTORY + "DELETE FROM ZLOTMOD WHERE Z_PK=15;")
+        result = as_of(data, '2001-01-01')
+        self.assertIsNone(result['holdings'][0]['units'])
+        self.assertIn('opening_mismatch', {i['code'] for i in result['findings']})
+        self.assertTrue(result['holdings'][0]['uncertain'])
+
+    def test_unknown_basis_and_short_position(self):
+        data = read("""
+            UPDATE ZLOTMOD SET ZAFTERCOSTBASIS=NULL, ZAFTERUNITS=-1;
+            UPDATE ZTRANSACTION SET ZUNITS=-1, ZTYPE=17 WHERE Z_PK=104;
+            UPDATE ZLOT SET ZINITIALUNITS=-1, ZLATESTUNITS=-1,
+                ZINITIALCOSTBASIS=NULL,ZLATESTCOSTBASIS=NULL;
+        """)
+        position, = as_of(data)['holdings']
+        self.assertIsNone(position['cost_basis'])
+        self.assertEqual(position['units'], '-1')
+        self.assertEqual(position['register_units'], '-1')
+
+    def test_ambiguous_order_breaks_and_external_unit_errors(self):
+        for change, code in [
+            ("UPDATE ZTRANSACTION SET ZORDERID=1 WHERE Z_PK=111", 'ambiguous_order'),
+            ("UPDATE ZLOTMOD SET ZBEFOREUNITS=9 WHERE Z_PK=17", 'discontinuity'),
+            ("UPDATE ZTRANSACTION SET ZUNITS=1.1 WHERE Z_PK=110", 'unit_mismatch'),
+            ("UPDATE ZLOTMOD SET ZAFTERPOSITIONUNITS=2 WHERE Z_PK=18", 'position_mismatch'),
+            ("UPDATE ZLOT SET ZLATESTUNITS=1 WHERE Z_PK=14", 'latest_mismatch'),
+            ("UPDATE ZTRANSACTION SET ZDENOMINATOR=0 WHERE Z_PK=112", 'split_review'),
+        ]:
+            with self.subTest(code=code):
+                r = as_of(read(HISTORY + change))
+                self.assertIn(code, {i['code'] for i in r['findings']})
+                self.assertTrue(r['holdings'][0]['uncertain'])
+
+    def test_sign_error_is_traced_once_to_the_original_movement(self):
+        data = read(HISTORY + "UPDATE ZTRANSACTION SET ZUNITS=-0.12345678 WHERE Z_PK=104;")
+        findings = as_of(data)['findings']
+        self.assertEqual([f['transaction_id'] for f in findings if f['code']=='unit_mismatch'],
+                         ['104'])
+        self.assertEqual(data['position_history']['rows'][-1][3], '0.34691356')

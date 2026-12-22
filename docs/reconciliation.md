@@ -13,3 +13,19 @@ Before its first movement an account has no recorded balance. An explicit
 zero balance is distinct. Posting gaps count movements whose entered and
 posted dates straddle the cutoff or whose posted date is absent. These
 are diagnostic and do not change the register date.
+
+## Holdings
+
+Each lot history follows transaction date and parent order. The engine
+checks before/after continuity, dated opening and closing records, and
+the position totals after each transaction. Missing history stays unknown.
+A conflicting order or discontinuity marks the position as uncertain.
+Use the dated state for historical units and remaining recorded basis.
+The current lot snapshot is only a check on its own effective date.
+
+A separate calculation replays signed register units and explicit split
+ratios. Security-level split records prompt review and never multiply units
+a second time. The first divergent transaction is flagged once per period
+of disagreement. Unknown actions and placeholder adjustments remain visible.
+These checks test consistency inside the source. They don't reconstruct
+tax basis independently.
