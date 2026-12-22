@@ -95,3 +95,24 @@ def _create(path, scales, populate=None):
 
 def create(path):
     _create(path, (8, 8))
+
+
+def import_file(source, destination, references=None):
+    from hashlib import file_digest
+    from . import evidence, migrate, snapshot
+
+    with Path(source).open('rb') as stream:
+        digest = file_digest(stream, 'sha256').hexdigest()
+    with snapshot.open_source(source) as (reader, observations, kind):
+        reader.row_factory = sqlite3.Row
+        if references:
+            observations.extend(evidence.report(references))
+        scales = migrate.scales_for(reader)
+
+        def populate(db):
+            try:
+                migrate.Migration(reader, db, scales).run(kind, digest, observations)
+            except sqlite3.IntegrityError as exc:
+                raise BackupError(f'Invalid source relationship or field. {exc}') from exc
+
+        _create(destination, scales, populate)

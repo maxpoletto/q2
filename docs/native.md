@@ -14,3 +14,11 @@ form of a Quicken REAL is parsed at the reader boundary. Precision or range
 failures stop publication. Q2 never rounds a value to make it fit. Display
 and JSON use decimal strings. Financial totals are computed outside SQLite
 to avoid SQL integer overflow and floating-point promotion.
+
+Each imported entity gets a native ID, with its original row key, GUID
+and Quicken ID (where available) in `source_records`. The import batch
+records the input fingerprint. Transfers are pairs of distinct entries.
+Unpaired references are preserved separately. Matching an institution
+download to multiple transactions remains possible. External IDs are
+indexed and need not be unique. Unrecognized transaction entities remain
+outside the account register. Categories are checked for cycles.

@@ -80,3 +80,54 @@ class NativeTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 native.create(self.path)
         self.assertEqual(self.path.read_bytes(), b'concurrent file')
+
+    def test_ledger_identity_transfers_and_shared_downloads(self):
+        self.source.write_bytes(sample("""
+            UPDATE ZACCOUNT SET ZNAME='Savings' WHERE Z_PK=1;
+            UPDATE ZTRANSACTION SET ZFITRANSACTION=9 WHERE Z_PK=101;
+            UPDATE ZFITRANSACTION SET ZFITRANSACTIONID='0001' WHERE Z_PK=10;
+            UPDATE ZTRANSACTION SET ZAMOUNT=-0.000000013 WHERE Z_PK=100;
+            UPDATE ZACCOUNT SET ZCURRENCY='GBP' WHERE Z_PK=2;
+        """).getvalue())
+        native.import_file(self.source, self.path)
+        with native.open_file(self.path) as db:
+            self.assertEqual(tuple(db.execute('SELECT money_scale,unit_scale FROM file_info').fetchone()), (9,8))
+            self.assertEqual(db.execute('SELECT count(*) FROM transactions').fetchone()[0], 7)
+            self.assertEqual(db.execute('SELECT count(*) FROM downloads').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM download_matches').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM transfers').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT count(*) FROM transfer_references').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM categories').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM tags').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT count(*) FROM entry_tags').fetchone()[0], 1)
+            row = db.execute("""SELECT t.id,t.amount FROM transactions t JOIN source_records s
+                ON s.native_id=t.id WHERE s.entity='transactions' AND s.source_id=100""").fetchone()
+            self.assertNotEqual(row[0], 100)
+            self.assertEqual(row[1], -13)
+            self.assertEqual(db.execute("SELECT count(*) FROM import_findings WHERE code='entries'").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT count(*) FROM transactions WHERE kind='other'").fetchone()[0],1)
+
+    def test_bad_ledger_never_published(self):
+        for changes in [
+            'UPDATE ZTAG SET ZPARENTCATEGORY=6 WHERE Z_PK=5;',
+            'UPDATE ZACCOUNT SET ZCURRENCY=NULL WHERE Z_PK=1;',
+            'UPDATE ZTRANSACTION SET ZUSERPAYEE=555;',
+            'UPDATE ZTRANSACTION SET ZAMOUNT=9223372036854775807;',
+            'UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=1e-19;',
+        ]:
+            with self.subTest(changes=changes):
+                self.source.write_bytes(sample(changes).getvalue())
+                with self.assertRaises(BackupError):
+                    native.import_file(self.source, self.path)
+                self.assertEqual(list(self.root.iterdir()), [self.source])
+
+    def test_refuse_nonreciprocal_materialized_pair(self):
+        from q2.quicken import open_backup, export
+        reader = self.root / 'reader.sqlite'
+        with open_backup(self.source) as db:
+            export(db, reader)
+        with closing(sqlite3.connect(reader)) as db, db:
+            db.execute("UPDATE transfers SET other_entry_id=1 WHERE entry_id=4")
+        with self.assertRaises(BackupError):
+            native.import_file(reader, self.path)
+        self.assertFalse(self.path.exists())
