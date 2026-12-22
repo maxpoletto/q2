@@ -128,9 +128,13 @@ async function run(browser, mode) {
             console.log('40,006 rows', {loaded, filterMs:ms, heapUsedMB:Math.round(heap.usedSize/1e6)});
         } else if (mode === 'small') {
             assert.equal(await rows.count(), 5);
+            const account = id => page.locator('#groups button[data-id="' + id + '"]');
+            assert.match(await account(1).innerText(), /−22\.30\s+EUR/);
+            assert.match(await account(3).innerText(), /−35\.25\s+Cash · USD/);
             assert.equal(await page.locator('tbody img').count(), 0);
             await page.locator('#to').fill('2000-12-31');
             assert.equal(await rows.count(), 1);
+            assert.match(await account(1).innerText(), /−22\.30/);
             await button('Clear').click();
             await page.locator('th[data-column="amount"]').press('Enter');
             assert.equal(await rows.first().locator('button').getAttribute('data-id'), '104');
@@ -147,7 +151,9 @@ async function run(browser, mode) {
             await page.keyboard.press('Escape');
             await button('Close reconciliation').click();
             await page.locator('#inactive').check();
-            await button('Dormant GBP').click();
+            assert.match(await account(4).innerText(), /Inactive/);
+            assert.match(await account(4).innerText(), /—\s+GBP/);
+            await account(4).click();
             await page.getByText('No matching transactions').waitFor();
             await page.locator('#all').click();
             await search.fill('Travel');
@@ -165,6 +171,8 @@ async function run(browser, mode) {
             await button('Close').click();
             assert.equal(await rows.count(), 5);
             await page.locator('#closed').check();
+            assert.match(await account(2).innerText(), /Closed/);
+            assert.doesNotMatch(await account(2).innerText(), /Inactive/);
             assert.equal(await rows.count(), 6);
             await page.locator('#checks').click();
             await page.getByText('Unknown investment action', {exact:true}).click();

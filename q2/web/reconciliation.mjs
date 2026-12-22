@@ -18,8 +18,12 @@ function latest(data, key, id, date) {
 }
 
 // Python produces dated states. Selecting a cutoff requires no financial arithmetic.
+export function cashAt(data, date) {
+    return latest(data, 'cash_history', 'account_id', date);
+}
+
 export function datedView(data, date) {
-    const cash = latest(data, 'cash_history', 'account_id', date);
+    const cash = cashAt(data, date);
     return {
         date,
         cash: records(data, 'accounts').map(a => ({

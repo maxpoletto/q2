@@ -24,7 +24,7 @@ button { font-weight: 550; }
 #workspace { height: 100vh; height: 100dvh; display: flex; }
 #accounts {
     display: flex; flex-direction: column; background: var(--panel);
-    flex: 0 0 clamp(225px, 20vw, 292px); border-right: 1px solid var(--line); min-width: 0;
+    flex: 0 0 clamp(262px, 23vw, 340px); border-right: 1px solid var(--line); min-width: 0;
 }
 .brand { display: flex; align-items: center; padding: 28px 24px; gap: 10px;
     font-size: 25px; font-weight: 750; letter-spacing: -1.2px; }
@@ -40,6 +40,13 @@ button { font-weight: 550; }
     color: var(--soft); margin: 21px 12px 7px;
 }
 #groups button { justify-content: space-between; width: 100%; font-weight: 450; font-size: 13px; }
+#groups button > div { min-width: 0; }
+#groups span, #groups .balance small { display: block; }
+#groups .balance { text-align: right; font-weight: 600; flex-shrink: 0; max-width: 58%; overflow-wrap: anywhere; }
+#groups .closed, #groups .inactive { color: #526461; }
+#groups .account-state { display: inline-block; border-radius: 4px; padding: 1px 6px; margin-top: 2px; }
+#groups .closed .account-state { color: #684532; background: #f6e6d9; }
+#groups .inactive .account-state { color: #3e566e; background: #e0e9f3; }
 #groups span, h1, td, td button, td small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #groups small, td small { font-size: 11px; letter-spacing: .025em; font-weight: 500; }
 #groups button:hover, #all:hover { background: #eaf0ee; }

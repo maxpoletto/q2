@@ -84,7 +84,10 @@ outside Q2's scope, so retain it too.
 ## Browse and verify
 
 - Choose an account or **All accounts**. Closed accounts and other inactive
-  accounts start hidden. Use the two checkboxes to include them.
+  accounts start hidden. Use the two checkboxes to include them. The sidebar
+  shows cash balances through the local date when you opened the register.
+  Filters leave them unchanged. A dash indicates an unknown balance.
+  Investment balances exclude the market value of securities.
 - Press `/` to search payees, memos, categories, securities or references.
   Date filters include both endpoints and use the entered date. Click
   column headings to sort. Amount sorting compares the displayed currencies'

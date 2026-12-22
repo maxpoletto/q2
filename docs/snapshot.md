@@ -48,6 +48,10 @@ the resulting BigInt values and supplies a small integer rank to SortableTable.
 No monetary amount is parsed as a JavaScript Number. Sorting ranks never
 convert currencies. The table renders 50 rows per page.
 
+The sidebar and reconciliation use the same dated cash history. The sidebar
+uses the local calendar day at load time and displays each balance in its
+account currency. Closed takes precedence when both status flags apply.
+
 Closing the native detail dialog returns to the register. Related records
 and migration checks use a stack within that dialog, leaving the register's
 filters, page and scroll position intact. Imported labels and notes are
