@@ -1,0 +1,36 @@
+# Browser snapshot
+
+`q2.snapshot.load(path)` reads a Quicken backup in memory or opens a standalone
+reader export in immutable, read-only mode. For exports the table and view
+definitions must match the bundled SQL. A journal or an incompatible schema
+causes an error. The browser receives a complete snapshot and never opens
+SQLite. Neither source is a writable Q2 database.
+
+Each of `accounts`, `register`, `entries`, `lots` and `changes` contains a
+`columns` array and a `rows` array. The first field is the source ID, unique
+within its table. All IDs are strings. Register rows arrive in descending
+entered date, source order and ID. Entries arrive in split order.
+`transaction_id` links entries and lot changes to the register.
+`lot_id` links each change to a lot. Transfers only expose another transaction
+when both entries reference one another. Download rows never enter the
+register independently.
+
+Financial values use plain decimal strings or null. Integer inputs are exact.
+For a Quicken SQLite REAL we parse the shortest round-trip spelling as a
+Python Decimal once at the boundary. This preserves the information available
+in the file. It cannot recover precision the source already lost. Split
+validation sums decimals without rounding to currency display precision.
+Dates are ISO calendar days.
+
+`checks` contains counts (`paired`, `splits`) plus these arrays.
+
+| Field | Each result |
+| --- | --- |
+| `entries`, `unknown`, `no_position` | Register ID for a split mismatch, unknown action or missing position |
+| `unresolved`, `account_only` | Entry ID and transaction ID |
+| `unequal` | Two transaction IDs for a same-currency transfer mismatch |
+| `unmatched_lots` | Lot ID needing review |
+| `broken` | Source table, row key and referenced table |
+| `other` | Transaction ID outside the register |
+
+The Python CLI summarizes these same checks. Hidden accounts remain included.

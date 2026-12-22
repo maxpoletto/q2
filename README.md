@@ -16,7 +16,7 @@ python3 quicken.py data/*.quickenbackup
 
 The reader opens the ZIP for reading, loads the single `.quicken/data` member
 into memory and checks the SQLite database. It builds a separate database in
-memory using [quicken.sql](quicken.sql). The default command prints counts
+memory using [quicken.sql](q2/quicken.sql). The default command prints counts
 and dates and leaves no financial export on disk.
 
 To keep a standalone SQLite copy for queries or migration, supply a new path.

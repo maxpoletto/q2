@@ -1,0 +1,104 @@
+"""Build the self-contained, read-only register used by the browser."""
+
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+
+from . import quicken
+
+
+def _records(db, query, decimals=()):
+    """Carry source keys and decimal values through JSON without binary rounding."""
+    cursor = db.execute(query)
+    columns = [description[0] for description in cursor.description]
+    keys = [i for i, key in enumerate(columns) if key == 'id' or key.endswith('_id')]
+    amounts = [columns.index(key) for key in decimals]
+    rows = []
+    for record in cursor:
+        row = list(record)
+        for i in keys:
+            if row[i] is not None:
+                row[i] = str(row[i])
+        for i in amounts:
+            if row[i] is not None:
+                row[i] = format(quicken.decimal_value(row[i]), 'f')
+        rows.append(row)
+    return {"columns": columns, "rows": rows}
+
+
+def snapshot(db):
+    return {
+        "accounts": _records(db, """
+            SELECT id, name, type, currency, active, closed FROM accounts ORDER BY id
+        """),
+        "register": _records(db, """
+            SELECT id, account_id, entered_date, posted_date, payee, action, note, fi_note,
+                   check_number, reference, amount, currency, investment_action, security,
+                   ticker, position_id, units, commission, cost_basis, acquisition_date,
+                   CASE WHEN entity = 'InvestmentTransaction' THEN type_code END AS investment_code
+            FROM register ORDER BY entered_date DESC, order_id DESC, id DESC
+        """, ("amount", "units", "commission", "cost_basis")),
+        "entries": _records(db, """
+            SELECT id, transaction_id, category, amount, note, transfer_ref, transfer_status,
+                   other_account_id, other_transaction_id
+            FROM entry_details ORDER BY transaction_id, sequence, id
+        """, ("amount",)),
+        "lots": _records(db, """
+            SELECT id, position_id, acquisition_date, initial_units, initial_cost_basis,
+                   latest_units, latest_cost_basis FROM lots ORDER BY id
+        """, ("initial_units", "initial_cost_basis", "latest_units", "latest_cost_basis")),
+        "changes": _records(db, """
+            SELECT id, lot_id, transaction_id, before_units, after_units,
+                   before_cost_basis, after_cost_basis FROM lot_changes
+            ORDER BY transaction_date, id
+        """, ("before_units", "after_units", "before_cost_basis", "after_cost_basis")),
+        "checks": quicken.migration_checks(db),
+    }
+
+
+def _validate_export(db):
+    # Only run views from the reader's own schema. Match definitions as written
+    # by SQLite, so a database with similar table names cannot supply our SQL.
+    schema = Path(quicken.__file__).with_suffix(".sql").read_text("utf-8")
+    expected = {}
+    statement = ""
+    for line in schema.splitlines(keepends=True):
+        if line.startswith("CREATE TABLE ") or line.startswith("CREATE VIEW "):
+            statement = line
+        elif not statement:
+            continue
+        else:
+            statement += line
+        if sqlite3.complete_statement(statement):
+            expected[statement.split()[2]] = statement.strip().removesuffix(";")
+            statement = ""
+    actual = dict(db.execute("""
+        SELECT name, sql FROM sqlite_schema
+        WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'
+    """))
+    if actual != expected:
+        raise quicken.BackupError("Expected an SQLite export from this Quicken reader.")
+    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        raise quicken.BackupError("SQLite integrity check failed.")
+
+
+def load(path):
+    """Open one backup or standalone reader export without creating files."""
+    path = Path(path)
+    with path.open("rb") as source:
+        is_sqlite = source.read(16) == b"SQLite format 3\x00"
+    try:
+        if not is_sqlite:
+            with quicken.open_backup(path) as db:
+                return snapshot(db)
+        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
+            raise quicken.BackupError("Use a standalone export without a journal.")
+        uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            db.execute("PRAGMA trusted_schema = OFF")
+            db.execute("PRAGMA query_only = ON")
+            db.execute("PRAGMA temp_store = MEMORY")
+            _validate_export(db)
+            return snapshot(db)
+    except sqlite3.Error as exc:
+        raise quicken.BackupError("Unreadable register database.") from exc
