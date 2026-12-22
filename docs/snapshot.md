@@ -32,6 +32,7 @@ Dates are ISO calendar days.
 | `entries`, `unknown`, `no_position` | Register ID for a split mismatch, unknown action or missing position |
 | `unresolved`, `account_only` | Entry ID and transaction ID |
 | `unequal` | Two transaction IDs for a same-currency transfer mismatch |
+| `same_account` | Two transaction IDs for a reciprocal pair within one account |
 | `unmatched_lots` | Lot ID needing review |
 | `broken` | Source table, row key and referenced table |
 | `other` | Transaction ID outside the register |

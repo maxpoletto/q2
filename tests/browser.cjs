@@ -41,7 +41,13 @@ if sys.argv[1] in ('native', 'blank'):
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
             native.import_file(src, path)
             src.unlink()
-        data = load(path)
+        if sys.argv[1] == 'native':
+            refs = Path(folder) / 'refs.csv'
+            from test_evidence import HEADER
+            refs.write_text(HEADER + '2000-12-31,1,,cash,EUR,30,2\\n')
+            data = load(path, refs)
+        else:
+            data = load(path)
 else:
     obs = []
     with open_backup(sample(changes + EVIDENCE), observations=obs) as db:
@@ -87,6 +93,12 @@ async function run(browser, mode) {
             await search.fill('Station ticket');
             assert.equal(await rows.count(), 1);
             await button('Reconciliation').click();
+            const option = page.locator('#reference-date option[value="2000-12-31"]');
+            assert.match(await option.textContent(), /1 difference/);
+            await page.locator('#reference-date').selectOption('2000-12-31');
+            await page.locator('#reconciliation .difference > summary').click();
+            await page.getByText(/Difference −30.30/).waitFor();
+            await page.locator('#reference-date').selectOption('2001-01-01');
             await page.locator('#reconciliation .exact > summary').first().click();
             await page.locator('#reconciliation .exact details summary').first().click();
             await page.locator('#reconciliation .exact button[data-transaction]').first().click();

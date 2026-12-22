@@ -69,8 +69,19 @@ export function reconciliation(data, model, show) {
     const content = document.querySelector('#results');
     const positions = new Map(records(data, 'positions').map(p => [p.id,p]));
     const refs = records(data, 'observations');
-    const dates = [...new Set(refs.map(o => o.date))].sort().reverse();
-    for (const date of dates) select.add(new Option(date, date));
+    const byDate = new Map();
+    for (const {date, status} of refs) {
+        if (!byDate.has(date)) byDate.set(date, {difference:0, conflict:0});
+        if (status === 'difference' || status === 'conflict') byDate.get(date)[status]++;
+    }
+    const dates = [...byDate.keys()].sort().reverse();
+    for (const date of dates) {
+        const parts = [date];
+        for (const [name, n] of Object.entries(byDate.get(date))) {
+            if (n) parts.push(n + ' ' + name + (n === 1 ? '' : 's'));
+        }
+        select.add(new Option(parts.join(' · '), date));
+    }
     select.disabled = !dates.length;
     const register = [...model.register.values()];
     const accounts = new Map();
@@ -111,7 +122,8 @@ export function reconciliation(data, model, show) {
     function references(result) {
         content.append(el('h3', 'Dated comparisons'));
         if (!result.observations.length) {
-            content.append(el('p', 'No dated references at this cutoff.'));
+            content.append(el('p', dates.length ? 'No dated references at this cutoff.'
+                : 'No dated references loaded. Reader exports omit institution evidence.'));
             return;
         }
         const groups = new Map();

@@ -90,6 +90,13 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(checks['unequal'], [])
             self.assertEqual(checks['entries'], ['102', '105'])
 
+    def test_pair_within_one_account_is_reviewable(self):
+        with quicken.open_backup(sample("UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102")) as db:
+            checks = quicken.migration_checks(db)
+            self.assertEqual(checks['paired'], 1)
+            self.assertEqual(checks['same_account'], [['101','102']])
+            self.assertEqual(checks['unequal'], [])
+
     def test_reader_cli(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / "sample.quickenbackup"

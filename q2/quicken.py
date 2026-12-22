@@ -138,7 +138,7 @@ def migration_checks(db):
     splits, mismatches = _check_entries(db)
     checks = {
         "splits": splits, "entries": mismatches,
-        "paired": 0, "unequal": [], "unresolved": [], "account_only": [],
+        "paired": 0, "unequal": [], "unresolved": [], "account_only": [], "same_account": [],
         "unknown": ids("""SELECT id FROM register WHERE entity = 'InvestmentTransaction'
                           AND investment_action IS NULL ORDER BY id"""),
         "no_position": ids("""SELECT id FROM register WHERE entity = 'InvestmentTransaction'
@@ -155,8 +155,8 @@ def migration_checks(db):
     """):
         checks[status].append([str(entry), str(transaction)])
 
-    for first, second, left, right, same_currency in db.execute("""
-        SELECT t.id, o.transaction_id, e.amount, o.amount, a.currency = b.currency
+    for first, second, left, right, same_currency, same_account in db.execute("""
+        SELECT t.id, o.transaction_id, e.amount, o.amount, a.currency = b.currency, a.id = b.id
         FROM transfers r
         JOIN entries e ON r.entry_id = e.id
         JOIN entries o ON r.other_entry_id = o.id
@@ -166,6 +166,8 @@ def migration_checks(db):
         WHERE e.id < o.id ORDER BY e.id
     """):
         checks["paired"] += 1
+        if same_account:
+            checks["same_account"].append([str(first), str(second)])
         if same_currency and (left is None or right is None or
                               decimal_value(left) != decimal_value(right).copy_negate()):
             checks["unequal"].append([str(first), str(second)])
@@ -198,6 +200,7 @@ def summary(db):
         f"{totals['paired']:,} reciprocal transfer pairs, "
         f"{totals['account_only']:,} account-only references, {totals['unresolved']:,} unresolved",
         f"{totals['unequal']:,} same-currency transfer pairs with mismatched amounts",
+        f"{totals['same_account']:,} transfer pairs within a single account",
         f"{count('securities'):,} securities, {count('positions'):,} positions, "
         f"{count('lots'):,} lots, {count('lot_changes'):,} lot changes",
         f"{totals['unmatched_lots']:,} lots missing matching initial or latest changes",

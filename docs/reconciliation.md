@@ -46,3 +46,9 @@ A supplied decimal precision uses round-half-even. Differences are calculated
 minus reference. A different day, incompatible currency, missing history or
 uncertain calculation cannot produce a verified match. Conflicting references
 are retained. Institution data and report evidence remain distinct.
+
+The date selector and CLI identify dates with differences and conflicting
+references across the entire history. The comparisons themselves stay
+at the selected cutoff. The browser links each comparison to register
+movements since the previous comparable observation, or the full history
+through that day when there is no previous comparison.

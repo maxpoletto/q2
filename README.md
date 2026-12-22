@@ -95,9 +95,11 @@ outside Q2's scope, so retain it too.
   affected records. The badge counts findings, so one record can contribute
   to several checks. Review items highlight ambiguous source data.
   Consistency checks compare records inside the source.
-- Open **Reconciliation** to choose a cutoff, jump to dated references,
-  expand accounts and security lots, and inspect the movements behind a
-  difference. Cash and holdings stay separate. Q2 does not value portfolios.
+- Open **Reconciliation** to choose a cutoff. **Reference date** marks
+  dates with differences or conflicting evidence. Select one and expand
+  a comparison to inspect the movements behind it. Expand accounts and
+  securities for lot details. Cash and holdings stay separate. Q2 does
+  not value portfolios.
 
 The register loads once and uses no remote services. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
@@ -219,7 +221,8 @@ python3 -m q2 reconcile data/register.sqlite --json
 ```
 
 The default date is the last entered transaction. The summary shows counts
-only. **JSON contains private values and identifiers.** Use it to identify
+and flags reference dates worth reviewing. **JSON contains private values
+and identifiers.** Use it to identify
 the accounts and positions for optional report comparisons. Pass
 `--references data/checks.csv` to the register or reconcile command. Example
 normalized CSV with synthetic records

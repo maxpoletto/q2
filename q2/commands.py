@@ -39,6 +39,14 @@ def reconcile_command(argv):
         print(f"{count:6} ", *group)
     if not result["observations"]:
         print("No reference at this cutoff. Internal checks only.")
+    if not observations:
+        print("No dated references loaded. Reader exports omit institution evidence.")
+    attention = Counter((o["date"], o["source"], o["measure"], o["status"])
+                        for o in observations if o["status"] in ("difference", "conflict"))
+    if attention:
+        print("Reference dates to review")
+        for group, count in sorted(attention.items()):
+            print(f"{count:6} ", *group)
 
 
 def create_command(argv):

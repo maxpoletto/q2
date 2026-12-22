@@ -25,6 +25,7 @@ function fields(parent, pairs) {
 const review = {
     account_only: 'Account-only transfers',
     unresolved: 'Unresolved transfers',
+    same_account: 'Transfers within one account',
     unknown: 'Unknown investment action',
     no_position: 'Missing position',
     other: 'Outside the register',
@@ -157,7 +158,7 @@ export function inspector(model) {
             group.append(element('p', table + ' #' + id + ' → ' + target));
             const transaction = table === 'transactions' ? id : model[table]?.get(id)?.transaction_id;
             if (transaction) group.append(transactionLink(transaction));
-        } else if (key === 'unequal') {
+        } else if (key === 'unequal' || key === 'same_account') {
             for (const id of item) group.append(transactionLink(id));
         } else if (Array.isArray(item)) {
             group.append(element('p', 'Entry #' + item[0] + ' · ' + model.entries.get(item[0])?.transfer_ref),

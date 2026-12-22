@@ -92,6 +92,20 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load(self.source, self.refs)
 
+    def test_differences_can_be_located_without_printing_private_records(self):
+        self.refs.write_text(HEADER + '2000-12-31,1,,cash,EUR,-12345.67,2\n')
+        args = ['reconcile', str(self.source), '--references', str(self.refs)]
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(server.main(args), 0)
+            result = out.getvalue()
+            self.assertIn('2000-12-31', result)
+            self.assertIn('difference', result)
+            self.assertNotIn('12345.67', result)
+            self.assertNotIn('Compte', result)
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(server.main(args + ['--as-of', '1999-01-01']), 0)
+            self.assertIn('No reference at this cutoff', out.getvalue())
+
     def test_cli_privacy_and_details(self):
         with redirect_stdout(StringIO()) as out:
             self.assertEqual(server.main(['reconcile', str(self.source)]), 0)
