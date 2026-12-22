@@ -1,0 +1,16 @@
+# Native Q2 file
+
+A standalone SQLite database has application ID `Q2DB`, user version 1 and a
+single immutable metadata row. The UUID scopes native integer keys. Opening
+checks the schema, SQLite integrity and foreign keys before exposing data.
+Unknown versions are never upgraded implicitly. Creation uses a private
+temporary file in the destination directory, one transaction and an exclusive
+hard link after closing and rechecking the file. This requires a filesystem
+with hard links. An existing destination is never replaced.
+
+Money and units have separate, fixed per-file scales of 8–18 digits. All
+coefficients are signed 64-bit integers. The shortest round-trip decimal
+form of a Quicken REAL is parsed at the reader boundary. Precision or range
+failures stop publication. Q2 never rounds a value to make it fit. Display
+and JSON use decimal strings. Financial totals are computed outside SQLite
+to avoid SQL integer overflow and floating-point promotion.

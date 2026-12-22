@@ -16,4 +16,4 @@ packages = ["q2"]
 py-modules = ["quicken"]
 
 [tool.setuptools.package-data]
-q2 = ["quicken.sql", "web/*"]
+q2 = ["*.sql", "web/*"]
