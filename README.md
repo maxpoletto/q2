@@ -95,7 +95,11 @@ outside Q2's scope, so retain it too.
 - Open a row by clicking it or pressing Enter on the payee or action.
   Inspect the posted date, ordered splits, transfers and any lot changes.
   **View transfer** opens the other side even in a hidden account. **Back**
-  returns within the detail panel. Escape closes it without losing the list.
+  returns within the detail panel. Escape goes back one level.
+- Use ↑ / ↓ or `i` / `k` to move through the sorted results, including
+  across pages. The row stays highlighted while you inspect a transaction.
+  Moving in the detail panel replaces the current transaction. Closing the
+  panel returns focus to the row you reached.
 - **Migration checks** includes hidden accounts. Select a check to see its
   affected records. The badge counts findings, so one record can contribute
   to several checks. Review items highlight ambiguous source data.

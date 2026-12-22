@@ -37,7 +37,7 @@ const integrity = {
     broken: 'Broken database reference',
 };
 
-export function inspector(model) {
+export function inspector(model, highlight, restore) {
     const panel = document.getElementById('panel');
     const body = document.getElementById('details');
     const back = document.getElementById('back');
@@ -51,20 +51,32 @@ export function inspector(model) {
         body.replaceChildren();
         back.hidden = stack.length < 2;
         view.draw();
+        highlight(view.transaction);
         if (!panel.open) panel.showModal();
         close.focus({preventScroll:true});
         body.scrollTop = view.scroll || 0;
     }
-    function push(heading, draw) {
+    function push(heading, draw, transaction) {
         if (stack.length) stack.at(-1).scroll = body.scrollTop;
-        stack.push({heading, draw});
+        stack.push({heading, draw, transaction});
         render();
     }
+    function dismiss() {
+        const id = stack[0]?.transaction;
+        stack.length = 0;
+        highlight(null);
+        panel.close();
+        if (id) restore(id);
+    }
     back.onclick = () => { stack.pop(); render(); };
-    close.onclick = () => panel.close();
-    panel.onclose = () => { stack.length = 0; };
+    close.onclick = dismiss;
+    panel.oncancel = event => {
+        event.preventDefault();
+        if (stack.length > 1) back.click();
+        else dismiss();
+    };
     panel.onclick = event => {
-        if (event.clientX < panel.getBoundingClientRect().left && event.target === panel) panel.close();
+        if (event.clientX < panel.getBoundingClientRect().left && event.target === panel) dismiss();
     };
 
     function transactionLink(id) {
@@ -146,7 +158,7 @@ export function inspector(model) {
                 ]);
                 body.append(group);
             }
-        });
+        }, id);
     }
 
     function affected(key, item) {
@@ -195,5 +207,11 @@ export function inspector(model) {
         checkGroup('Review', review);
         checkGroup('Consistency', integrity);
     });
-    return show;
+    return {
+        show, dismiss,
+        replace(id) {
+            stack.pop();
+            show(id);
+        },
+    };
 }

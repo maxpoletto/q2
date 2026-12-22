@@ -96,7 +96,11 @@ th:hover, th[aria-sort=ascending], th[aria-sort=descending] { color: var(--prima
 .sort-indicator { margin-left: 6px; opacity: .5; }
 .asc, .desc { opacity: 1; }
 td { height: 55px; border-bottom: 1px solid #e9eeec; color: #465e59; }
-.sortable-table-row { cursor: pointer; }
+.sortable-table-row { cursor: pointer; scroll-margin-top: 39px; }
+#register tr[aria-current=true], #register tr:focus-within { background: #d3f2e8; }
+#register tr[aria-current=true] td:first-child, #register tr:focus-within td:first-child {
+    box-shadow: inset 4px 0 var(--primary);
+}
 th[data-column=date] { width: 125px; }
 th[data-column=payee] { width: 28%; }
 th[data-column=amount] { width: clamp(150px, 15vw, 210px); }

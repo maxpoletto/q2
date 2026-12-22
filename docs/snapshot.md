@@ -59,7 +59,10 @@ entry count. Date comparisons use ISO days or their four-digit year.
 Amount predicates compare integer coefficients after aligning the
 scales with BigInt. A malformed predicate reports an inline error.
 
-Closing the native detail dialog returns to the register. Related records
-and migration checks use a stack within that dialog, leaving the register's
-filters, page and scroll position intact. Imported labels and notes are
+Related records and migration checks use a stack within the detail dialog.
+The register highlights the transaction by ID within the filtered sort
+order. Adjacent navigation changes pages as necessary, then resolves the
+newly rendered row. It replaces the current detail view in the stack.
+Following a transfer or lot link pushes a view. A hidden transaction can
+be inspected without changing the filters. Imported labels and notes are
 rendered as text.

@@ -1,7 +1,7 @@
 import { cashAt, reconciliation } from './reconciliation.mjs';
 import { buildModel, amountText, matches, isVisible } from './model.mjs';
 import { compileQuery } from './search.mjs';
-import { inspector } from './details.mjs';
+import { navigation } from './navigation.mjs';
 
 const $ = id => document.getElementById(id);
 const number = n => n.toLocaleString('en-US');
@@ -120,8 +120,6 @@ function accountList(model, data, filters, refresh) {
 }
 
 function register(model, data) {
-    const show = inspector(model);
-    reconciliation(data, model, show);
     const range = document.createElement('span');
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
@@ -190,10 +188,7 @@ function register(model, data) {
             }
         };
     }
-    $('register').querySelector('tbody').onclick = e => {
-        const button = e.target.closest('tr')?.querySelector('button[data-id]');
-        if (button) show(button.dataset.id);
-    };
+    reconciliation(data, model, navigation(table, model));
     function refresh() {
         filters.query = $('query').value;
         filters.from = $('from').value;
