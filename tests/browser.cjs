@@ -136,6 +136,15 @@ async function run(browser, mode) {
             assert.equal(await rows.count(), 1);
             assert.match(await account(1).innerText(), /−22\.30/);
             await button('Clear').click();
+            await search.fill('cat:split');
+            assert.equal(await rows.count(), 2);
+            await search.fill('cat:split am:<1eur ac:compte d:<2001 pay:rail');
+            assert.equal(await rows.count(), 1);
+            await page.getByText('Station ticket').first().waitFor();
+            await search.fill('date:2/30/2001');
+            await page.locator('#query-error').waitFor();
+            await button('Clear').click();
+            assert.equal(await page.locator('#query-error').isVisible(), false);
             await page.locator('th[data-column="amount"]').press('Enter');
             assert.equal(await rows.first().locator('button').getAttribute('data-id'), '104');
             await page.locator('th[data-column="amount"]').click();

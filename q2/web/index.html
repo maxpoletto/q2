@@ -49,7 +49,7 @@
       <div id="filters" role="search">
         <label class="search">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
-          <input type="search" id="query" placeholder="Search transactions" aria-label="Search transactions" autocomplete="off"><kbd>/</kbd>
+          <input type="search" id="query" placeholder="Search transactions" aria-label="Search transactions" aria-describedby="query-error" autocomplete="off"><kbd>/</kbd>
         </label>
         <div class="dates">
           <label>From <input type="date" id="from"></label>
@@ -57,6 +57,7 @@
         </div>
         <button id="reset" disabled>Clear</button>
       </div>
+      <div id="query-error" role="status" hidden></div>
       <div id="register"></div>
     </main>
   </div>

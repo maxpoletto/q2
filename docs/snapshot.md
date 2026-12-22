@@ -52,6 +52,13 @@ The sidebar and reconciliation use the same dated cash history. The sidebar
 uses the local calendar day at load time and displays each balance in its
 account currency. Closed takes precedence when both status flags apply.
 
+`search.mjs` compiles field prefixes, quoted phrases and comparisons
+once per query. The account and date range filters also apply. Category
+search uses the full entry paths. The reserved `cat:split` test checks
+entry count. Date comparisons use ISO days or their four-digit year.
+Amount predicates compare integer coefficients after aligning the
+scales with BigInt. A malformed predicate reports an inline error.
+
 Closing the native detail dialog returns to the register. Related records
 and migration checks use a stack within that dialog, leaving the register's
 filters, page and scroll position intact. Imported labels and notes are

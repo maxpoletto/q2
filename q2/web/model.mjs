@@ -1,3 +1,5 @@
+import { compileQuery, normalize } from './search.mjs';
+
 // Only the integer rank reaches SortableTable's number comparator.
 export function amountRanks(values) {
     const parts = [...new Set(values)].filter(value => value != null)
@@ -31,16 +33,12 @@ export function isVisible(account, filters) {
     return true;
 }
 
-export function normalize(text) {
-    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-}
-
-export function matches(row, filters) {
+export function matches(row, filters, test = compileQuery(filters.query || '')) {
     return isVisible(row.account, filters)
         && (!filters.account || row.account_id === filters.account)
         && (!filters.from || row.entered_date >= filters.from)
-        && (!filters.to || row.entered_date <= filters.to)
-        && (!filters.query || row.search.includes(normalize(filters.query)));
+        && (!filters.to || (row.entered_date && row.entered_date <= filters.to))
+        && test(row);
 }
 
 function keyed({columns, rows}) {

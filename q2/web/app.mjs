@@ -1,5 +1,6 @@
 import { cashAt, reconciliation } from './reconciliation.mjs';
-import { buildModel, amountText, normalize, matches, isVisible } from './model.mjs';
+import { buildModel, amountText, matches, isVisible } from './model.mjs';
+import { compileQuery } from './search.mjs';
 import { inspector } from './details.mjs';
 
 const $ = id => document.getElementById(id);
@@ -194,11 +195,23 @@ function register(model, data) {
         if (button) show(button.dataset.id);
     };
     function refresh() {
-        filters.query = normalize($('query').value);
+        filters.query = $('query').value;
         filters.from = $('from').value;
         filters.to = $('to').value;
         $('reset').disabled = !(filters.query || filters.from || filters.to);
-        table.filter(([id]) => matches(model.register.get(id), filters));
+        const error = $('query-error');
+        let test;
+        try {
+            test = compileQuery(filters.query);
+            error.textContent = '';
+        } catch (e) {
+            if (!(e instanceof SyntaxError)) throw e;
+            error.textContent = e.message;
+            test = () => false;
+        }
+        error.hidden = !error.textContent;
+        $('query').setAttribute('aria-invalid', String(!error.hidden));
+        table.filter(([id]) => matches(model.register.get(id), filters, test));
         $('summary').textContent = number(table.data.length) +
             (table.data.length === 1 ? ' transaction' : ' transactions');
         update();

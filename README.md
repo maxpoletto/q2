@@ -109,6 +109,30 @@ outside Q2's scope, so retain it too.
 The register loads once and uses no remote services. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
 
+## Search the register
+
+Combine space-separated terms to narrow the results. Quote phrases to
+keep them together. Search ignores case and accents. Field names accept
+any unambiguous prefix. Use `ac:` for account and `am:` for amount.
+
+| Search | Matches |
+| --- | --- |
+| `payee:"Cafe Central" ac:daily` | Payee phrase and account name |
+| `category:travel:train` | A matching category path in any entry |
+| `cat:split` | Transactions with more than one entry |
+| `cat:"split"` | The word “split” in a category name |
+| `date:2026` or `d:>2025` | In 2026, or from 2026 onward, respectively |
+| `date:<1/1/2020` | Before January 1, 2020 |
+| `am:<2000eur` | Euro debits and credits smaller than €2,000 in magnitude |
+| `amount:<-100USD` | US dollar debits larger than $100 |
+| `am:eur cat:split` | Split transactions in euros |
+
+Dates use the entered day. Use `YYYY`, `M/D/YYYY` or `YYYY-MM-DD`.
+Dates and amounts accept `=`, `<`, `<=`, `>` and `>=`. An explicit
+`+` or `-` compares signed amounts. Without a currency code the same
+numeric comparison applies in every currency. Search stays within the
+selected account, visibility settings and date range.
+
 ## Reconcile at a date
 
 ```sh
