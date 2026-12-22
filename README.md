@@ -234,7 +234,8 @@ date,account_id,position_id,measure,currency,value,places
 2025-12-31,2,15,basis,USD,100.00,2
 ```
 
-Use the IDs for the opened file. Q2 assigns new IDs during import and
+Copy IDs exactly as shown for the opened file, without adding leading
+zeros. Q2 assigns new IDs during import and
 keeps the mapping to the originals. Leave places blank for exact comparison.
 Specify places only for known report rounding (half-even). See
 [reconciliation](docs/reconciliation.md) for limits. No independent report

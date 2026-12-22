@@ -45,7 +45,10 @@ position ID empty for account cash. Dates are inclusive ISO calendar days.
 A supplied decimal precision uses round-half-even. Differences are calculated
 minus reference. A different day, incompatible currency, missing history or
 uncertain calculation cannot produce a verified match. Conflicting references
-are retained. Institution data and report evidence remain distinct.
+are retained. Two references conflict only when their possible values
+have no overlap at the declared precision. Under half-even rounding,
+a half-step boundary belongs to the even result. Institution data and
+report evidence remain distinct.
 
 The date selector and CLI identify dates with differences and conflicting
 references across the entire history. The comparisons themselves stay

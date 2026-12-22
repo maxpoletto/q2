@@ -86,11 +86,54 @@ class EvidenceTests(unittest.TestCase):
 
     def test_invalid_reports(self):
         for line in ['wrong,3,12,units,,12,', '2001-01-01,3,12,units,,1e9,',
+                     '20010101,3,12,units,,1,', '2001-01-01,3,12,units,,1',
+                     '2001-01-01,3,,cash,USD,1,"2', '2001-01-01,03,,cash,USD,5,',
                      '2001-01-01,3,12,units,,nan,', '2001-01-01,3,,cash,USD,5.012,2',
                      '2001-01-01,3,,cash,USD,0,-1']:
             self.refs.write_text(HEADER+line+'\n')
-            with self.assertRaises(ValueError):
+            with self.subTest(line=line), self.assertRaises(ValueError):
                 load(self.source, self.refs)
+        self.refs.write_text('wrong,columns\n')
+        with self.assertRaises(ValueError):
+            load(self.source, self.refs)
+
+    def test_agreeing_references_can_disagree_with_the_register(self):
+        # Half-even ties on a precision boundary depend on the last displayed digit.
+        for rounded, expected in [('12.34', 'difference'), ('12.35', 'conflict')]:
+            self.refs.write_text(HEADER +
+                '2001-01-01,1,,cash,EUR,12.345,\n'
+                f'2001-01-01,1,,cash,EUR,{rounded},2\n')
+            obs = as_of(load(self.source, self.refs))['observations']
+            self.assertEqual([o['status'] for o in obs if o['source']=='report'], [expected]*2)
+
+    def test_missing_and_uncertain_values_are_never_verified(self):
+        self.source.write_bytes(sample(EVIDENCE+"""
+            UPDATE ZACCOUNT SET ZONLINEBANKINGLEDGERBALANCEAMOUNT=NULL;
+            UPDATE ZTRANSACTION SET ZUNITS=NULL WHERE Z_PK=104;
+        """).getvalue())
+        self.refs.write_text(HEADER + '1999-01-01,3,12,basis,USD,0,\n')
+        data = load(self.source, self.refs)
+        self.assertEqual(as_of(data,'1999-01-01')['observations'][0]['status'],'missing')
+        obs = {o['source_key']:o['status'] for o in as_of(data)['observations']}
+        self.assertEqual(obs['ledger:2'], 'missing')
+        self.assertEqual(obs['position:90'], 'ambiguous')
+
+    def test_orphan_statements_and_absent_position_table(self):
+        self.source.write_bytes(sample(EVIDENCE + """
+            DROP TABLE ZFIPOSITION;
+            UPDATE ZFISTATEMENT SET ZACCOUNT=NULL;
+        """).getvalue())
+        from q2.native import import_file
+        destination = self.root / 'new.q2'
+        import_file(self.source, destination)
+        obs = as_of(load(destination))['observations']
+        self.assertEqual(obs[1]['status'], 'unmapped')
+        self.assertIsNone(obs[1]['account_id'])
+
+    def test_invalid_institution_date_stops_import(self):
+        self.source.write_bytes(sample(EVIDENCE + "UPDATE ZFISTATEMENT SET ZDATEASOF=1e99").getvalue())
+        with self.assertRaisesRegex(quicken.BackupError, 'Invalid date'):
+            load(self.source)
 
     def test_differences_can_be_located_without_printing_private_records(self):
         self.refs.write_text(HEADER + '2000-12-31,1,,cash,EUR,-12345.67,2\n')
