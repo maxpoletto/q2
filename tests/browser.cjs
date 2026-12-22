@@ -128,6 +128,8 @@ async function run(browser, mode) {
             assert.ok(await focus('#all'));
             await key('ArrowDown');
             assert.equal(await focusedId(), '3');
+            const outline = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+            assert.equal(await outline(), 'solid');
             await key('k');
             assert.equal(await focusedId(), '1');
             assert.equal(await rows.count(), 5);
@@ -141,6 +143,9 @@ async function run(browser, mode) {
             await key('Enter');
             assert.equal(await rows.count(), 5);
             await key('k');
+            assert.equal(await outline(), 'none');
+            assert.notEqual(await page.locator('tbody tr:focus-within').evaluate(
+                row => getComputedStyle(row).backgroundColor), 'rgba(0, 0, 0, 0)');
             await key('Enter');
             assert.equal(await currentId(), '104');
             if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/highlight.png'});
@@ -244,6 +249,9 @@ async function run(browser, mode) {
             await key('k');
             assert.equal(await currentId(), '100');
             await page.locator('#details').getByText('Station ticket').waitFor();
+            const splits = page.locator('#details section');
+            assert.deepEqual(await splits.locator('dt:first-child').allTextContents(), ['Travel', 'Travel › Train']);
+            assert.deepEqual(await splits.locator('dd:first-of-type').allTextContents(), ['−0.20', '−0.10']);
             await key('ArrowDown');
             assert.equal(await currentId(), '100');
             await key('Escape');

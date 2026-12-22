@@ -12,7 +12,10 @@ events, [dated histories, observations and findings](reconciliation.md).
 Each of `accounts`, `register`, `entries`, `lots` and `changes` contains a
 `columns` array and a `rows` array. The first field is the opened file's ID, unique
 within its table. All IDs are strings. Register rows arrive in descending
-entered date, source order and ID. Entries arrive in split order.
+entered date, source order and ID. Entries arrive in source split order.
+The detail panel sorts a copy by transfer account name or category path,
+using the original order for ties. Unresolved references without a category
+use their reference text.
 `transaction_id` links entries and lot changes to the register.
 `lot_id` links each change to a lot. Transfers only expose another transaction
 when both entries reference one another. Download rows never enter the
@@ -69,6 +72,8 @@ restores the original page and scroll position even when a finding led to
 another page. Imported labels and notes are rendered as text.
 
 Keyboard navigation uses focus on ordinary account and transaction buttons.
+The register highlights the whole focused row. The account list keeps a
+separate focus outline so you can distinguish focus from selection.
 Moving through accounts leaves the current selection in place until Enter.
 The last focused transaction is reused only while its button remains in
 the current page. Search, the help dialog and reconciliation have separate

@@ -1,5 +1,17 @@
 import { amountText } from './model.mjs';
 
+const recipients = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
+
+export function splitDetails(entries, accounts) {
+    return entries.map(entry => {
+        const category = entry.category?.replaceAll(':', ' › ');
+        const account = accounts.get(entry.other_account_id)?.name;
+        const fallback = entry.transfer_status === 'paired' ? 'Transfer' : entry.transfer_ref;
+        const recipient = account || category || fallback || 'Uncategorized';
+        return {entry, category, recipient};
+    }).sort((a, b) => recipients.compare(a.recipient, b.recipient));
+}
+
 function element(tag, text, className) {
     const el = document.createElement(tag);
     if (text != null) el.textContent = text;
@@ -130,19 +142,23 @@ export function inspector(model, highlight, restore) {
                     ['Commission', amountText(row.commission)], ['Cost basis', amountText(row.cost_basis)],
                 ]);
             }
-            body.append(element('h3', row.entries.length > 1 ? 'Splits' : 'Entry'));
+            const split = row.entries.length > 1;
+            body.append(element('h3', split ? 'Splits' : 'Entry'));
             if (!row.entries.length) body.append(element('p', 'No entries recorded.', 'notice'));
-            for (const entry of row.entries) {
+            for (const {entry, category, recipient} of splitDetails(row.entries, model.accounts)) {
                 const group = element('section');
+                const title = split ? recipient : category || 'Uncategorized';
                 fields(group, [
-                    [entry.category?.replaceAll(':', ' › ') || 'Uncategorized', amountText(entry.amount)],
+                    [title, amountText(entry.amount)],
+                    ['Category', category !== title ? category : null],
                     ['Memo', entry.note],
                 ]);
                 if (entry.transfer_status === 'paired' && model.register.has(entry.other_transaction_id)) {
                     group.append(button('View transfer', () => show(entry.other_transaction_id)));
                 } else if (entry.transfer_ref) {
                     const label = entry.transfer_status === 'account_only' ? 'Account only' : 'Unresolved';
-                    fields(group, [[label, entry.transfer_ref]]);
+                    if (entry.transfer_ref === title) group.append(element('small', label));
+                    else fields(group, [[label, entry.transfer_ref]]);
                 }
                 body.append(group);
             }

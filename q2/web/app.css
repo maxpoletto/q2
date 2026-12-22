@@ -100,6 +100,9 @@ th:hover, th[aria-sort=ascending], th[aria-sort=descending] { color: var(--prima
 .asc, .desc { opacity: 1; }
 td { height: 55px; border-bottom: 1px solid #e9eeec; color: #465e59; }
 .sortable-table-row { cursor: pointer; scroll-margin-top: 39px; }
+@media (forced-colors: none) {
+    #register tbody [data-column=payee] button:focus-visible { outline: none; }
+}
 #register tr[aria-current=true], #register tr:focus-within { background: #d3f2e8; }
 #register tr[aria-current=true] td:first-child, #register tr:focus-within td:first-child {
     box-shadow: inset 4px 0 var(--primary);

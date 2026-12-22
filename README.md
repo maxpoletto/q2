@@ -93,7 +93,8 @@ outside Q2's scope, so retain it too.
   column headings to sort. Amount sorting compares the displayed currencies'
   nominal amounts without conversion.
 - Open a row by clicking it or pressing Enter on the payee or action.
-  Inspect the posted date, ordered splits, transfers and any lot changes.
+  Inspect the posted date, splits, transfers and any lot changes. Splits
+  appear alphabetically by category path or transfer account name.
   **View transfer** opens the other side even in a hidden account. **Back**
   returns within the detail panel. Escape goes back one level.
 - Use ↑ / ↓ or `i` / `k` to move through the sorted results, including
