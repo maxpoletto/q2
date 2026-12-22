@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 import sqlite3
 
-from . import quicken
+from . import quicken, reconcile
 
 
 def _records(db, query, decimals=()):
@@ -39,7 +39,7 @@ def _records(db, query, decimals=()):
 
 
 def snapshot(db):
-    return {
+    return reconcile.build_history({
         "accounts": _records(db, """
             SELECT id, name, type, currency, active, closed FROM accounts ORDER BY id
         """),
@@ -47,6 +47,7 @@ def snapshot(db):
             SELECT id, account_id, entered_date, posted_date, payee, action, note, fi_note,
                    check_number, reference, amount, currency, investment_action, security,
                    ticker, position_id, units, commission, cost_basis, acquisition_date,
+                   placeholder_account_id, placeholder_target_date,
                    CASE WHEN entity = 'InvestmentTransaction' THEN type_code END AS investment_code
             FROM register ORDER BY entered_date DESC, order_id DESC, id DESC
         """, ("amount", "units", "commission", "cost_basis")),
@@ -65,7 +66,7 @@ def snapshot(db):
             ORDER BY transaction_date, id
         """, ("before_units", "after_units", "before_cost_basis", "after_cost_basis")),
         "checks": quicken.migration_checks(db),
-    }
+    })
 
 
 def _validate_export(db):
