@@ -34,3 +34,17 @@ Dates are ISO calendar days.
 | `other` | Transaction ID outside the register |
 
 The Python CLI summarizes these same checks. Hidden accounts remain included.
+
+## Rendering and navigation
+
+The browser reconstructs per-table maps keyed by ID. It attaches entries and
+lot changes to their parent transactions and indexes searchable text once.
+For amount sorting, Q2 pads the decimal strings to a shared scale, compares
+the resulting BigInt values and supplies a small integer rank to SortableTable.
+No monetary amount is parsed as a JavaScript Number. Sorting ranks never
+convert currencies. The table renders 50 rows per page.
+
+Closing the native detail dialog returns to the register. Related records
+and migration checks use a stack within that dialog, leaving the register's
+filters, page and scroll position intact. Imported labels and notes are
+rendered as text.

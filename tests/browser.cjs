@@ -1,0 +1,147 @@
+// Run from the project root. Playwright and Chromium are dev-only.
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const assert = require('node:assert/strict');
+
+async function serve(mode) {
+    const child = spawn('python3', ['-u', '-c', `
+from test_quicken import sample
+from q2.quicken import open_backup
+from q2.snapshot import snapshot
+from q2.server import RegisterServer
+import sys
+changes = """
+    UPDATE ZACCOUNT SET ZTYPENAME='CHECKING', ZACTIVE=1;
+    UPDATE ZACCOUNT SET ZTYPENAME='BROKERAGENORMAL' WHERE Z_PK=3;
+    UPDATE ZACCOUNT SET ZACTIVE=0 WHERE Z_PK=2;
+    UPDATE ZUSERPAYEE SET ZNAME='Railway <img src=x onerror=alert(1)>';
+    UPDATE ZTRANSACTION SET ZNOTE='Station ticket' WHERE Z_PK=100;
+    INSERT INTO ZACCOUNT (Z_PK,ZNAME,ZCURRENCY,ZACTIVE,ZCLOSED) VALUES(4,'Dormant','GBP',0,0);
+"""
+if sys.argv[1] == 'large':
+    changes += """
+    WITH RECURSIVE seq(n) AS (VALUES(1000) UNION ALL SELECT n+1 FROM seq WHERE n<40999)
+    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT,ZNOTE,ZUSERPAYEE)
+    SELECT n,40,1,86400*(n%9000),-(n%5000)/100.0,'Journey '||n,8 FROM seq;
+    INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
+    SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
+    """
+with open_backup(sample(changes)) as db:
+    data = snapshot(db)
+with RegisterServer(None if sys.argv[1]=='empty' else data) as httpd:
+    print(httpd.url)
+    httpd.serve_forever()
+`, mode], {stdio: ['ignore', 'pipe', 'inherit']});
+    const [url] = await Promise.race([
+        once(child.stdout, 'data'),
+        once(child, 'exit').then(() => { throw new Error('Fixture server failed to start'); }),
+    ]);
+    return {child, url: url.toString().trim()};
+}
+
+async function run(browser, mode) {
+    const {child, url} = await serve(mode);
+    const page = await browser.newPage({viewport: {width: 1340, height: 800}});
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    const requests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text());
+    });
+    page.on('request', request => requests.push(request.url()));
+    try {
+        const start = Date.now();
+        await page.goto(url);
+        await page.waitForSelector(mode === 'empty' ? '#welcome' : '#register tbody');
+        assert.equal(new URL(page.url()).hash, '');
+        if (process.env.Q2_SCREENSHOTS) await page.screenshot({path: process.env.Q2_SCREENSHOTS + '/' + mode + '-main.png'});
+        const search = page.locator('#query');
+        const rows = page.locator('#register tbody tr');
+        const button = name => page.getByRole('button', {name, exact:true});
+        if (mode === 'large') {
+            const loaded = Date.now() - start;
+            assert.equal(await rows.count(), 50);
+            await button('Next page').click();
+            await button('Previous page').click();
+            const scroller = page.locator('.sortable-table-wrapper');
+            await scroller.evaluate(el => { el.scrollTop = 300; });
+            await rows.nth(8).click();
+            await button('Close').click();
+            assert.equal(await scroller.evaluate(el => el.scrollTop), 300);
+            const filteredAt = Date.now();
+            await search.fill('Journey 40999');
+            await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
+            const ms = Date.now() - filteredAt;
+            const cdp = await page.context().newCDPSession(page);
+            const heap = await cdp.send('Runtime.getHeapUsage');
+            console.log('40,006 rows', {loaded, filterMs:ms, heapUsedMB:Math.round(heap.usedSize/1e6)});
+        } else if (mode === 'small') {
+            assert.equal(await rows.count(), 5);
+            assert.equal(await page.locator('tbody img').count(), 0);
+            await page.locator('#to').fill('2000-12-31');
+            assert.equal(await rows.count(), 1);
+            await button('Clear').click();
+            await page.locator('th[data-column="amount"]').press('Enter');
+            assert.equal(await rows.first().locator('button').getAttribute('data-id'), '104');
+            await page.locator('th[data-column="amount"]').click();
+            assert.equal(await rows.first().locator('button').getAttribute('data-id'), '105');
+            await page.locator('#inactive').check();
+            await button('Dormant GBP').click();
+            await page.getByText('No matching transactions').waitFor();
+            await page.locator('#all').click();
+            await search.fill('Travel');
+            await page.getByText('Station ticket').first().waitFor();
+            await page.locator('tbody button').first().focus();
+            await page.keyboard.press('Enter');
+            await page.getByText('Travel › Train', {exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await search.clear();
+            await page.locator('tbody button[data-id="101"]').click();
+            await button('View transfer').click();
+            await page.locator('dialog').getByText('Savings', {exact:true}).first().waitFor();
+            await button('Back').click();
+            await button('View transfer').waitFor();
+            await button('Close').click();
+            assert.equal(await rows.count(), 5);
+            await page.locator('#closed').check();
+            assert.equal(await rows.count(), 6);
+            await page.locator('#checks').click();
+            await page.getByText('Unknown investment action', {exact:true}).click();
+            await page.locator('dialog').getByText('Action 999', {exact:true}).first().click();
+            await page.getByText('Missing position', {exact:true}).first().waitFor();
+            await page.keyboard.press('Escape');
+            await page.locator('tbody button[data-id="104"]').click();
+            await page.locator('dialog').getByText('0.12345678', {exact:true}).first().waitFor();
+            await button('Lot #14').click();
+            await page.getByText('Related transactions').waitFor();
+            await page.keyboard.press('Escape');
+            await page.setViewportSize({width:375, height:760});
+            await button('Show accounts').click();
+            await page.locator('#all').click();
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+            await page.getByText('Read-only', {exact:true}).waitFor();
+            await page.locator('tbody button').first().click();
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+        }
+        assert.deepEqual(errors, []);
+        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, 1);
+        assert(requests.every(x => x.startsWith(new URL(url).origin + '/')));
+        console.log('Passed', mode);
+    } finally {
+        if (errors.length) console.error(errors);
+        if (process.env.Q2_SCREENSHOTS)
+            await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/' + mode + '.png'});
+        await page.close();
+        child.kill();
+    }
+}
+(async () => {
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+    try {
+        for (const mode of ['small', 'empty', 'large']) await run(browser, mode);
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });

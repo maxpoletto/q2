@@ -1,0 +1,198 @@
+import { amountText } from './model.mjs';
+
+function element(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+}
+
+function button(text, action) {
+    const el = element('button', text, 'link');
+    el.onclick = action;
+    return el;
+}
+
+function fields(parent, pairs) {
+    const list = element('dl');
+    for (const [label, value] of pairs) {
+        if (value == null || value === '') continue;
+        list.append(element('dt', label), element('dd', value));
+    }
+    if (list.children.length) parent.append(list);
+}
+
+const review = {
+    account_only: 'Account-only transfers',
+    unresolved: 'Unresolved transfers',
+    unknown: 'Unknown investment action',
+    no_position: 'Missing position',
+    other: 'Outside the register',
+};
+const integrity = {
+    entries: 'Entry total mismatch',
+    unequal: 'Transfer amounts differ',
+    unmatched_lots: 'Unmatched lot history',
+    broken: 'Broken database reference',
+};
+
+export function inspector(model) {
+    const panel = document.getElementById('panel');
+    const body = document.getElementById('details');
+    const back = document.getElementById('back');
+    const close = document.getElementById('close');
+    const checks = model.checks;
+    const stack = [];
+
+    function render() {
+        const view = stack.at(-1);
+        document.getElementById('panel-title').textContent = view.heading;
+        body.replaceChildren();
+        back.hidden = stack.length < 2;
+        view.draw();
+        if (!panel.open) panel.showModal();
+        close.focus({preventScroll:true});
+        body.scrollTop = view.scroll || 0;
+    }
+    function push(heading, draw) {
+        if (stack.length) stack.at(-1).scroll = body.scrollTop;
+        stack.push({heading, draw});
+        render();
+    }
+    back.onclick = () => { stack.pop(); render(); };
+    close.onclick = () => panel.close();
+    panel.onclose = () => { stack.length = 0; };
+    panel.onclick = event => {
+        if (event.clientX < panel.getBoundingClientRect().left && event.target === panel) panel.close();
+    };
+
+    function transactionLink(id) {
+        const row = model.register.get(id);
+        if (!row) return element('p', 'Transaction #' + id + ' is outside the register.');
+        const link = button('', () => show(id));
+        link.append(element('span', row.title));
+        link.append(element('small', [row.entered_date, row.account?.name, amountText(row.amount),
+            row.currency].filter(Boolean).join(' · ')));
+        return link;
+    }
+
+    function lotDetails(id) {
+        const lot = model.lots.get(id);
+        if (!lot) return;
+        push('Lot #' + id, () => {
+            fields(body, [
+                ['Acquired', lot.acquisition_date],
+                ['Initial units', amountText(lot.initial_units, 0)],
+                ['Latest units', amountText(lot.latest_units, 0)],
+                ['Initial cost basis', amountText(lot.initial_cost_basis)],
+                ['Latest cost basis', amountText(lot.latest_cost_basis)],
+            ]);
+            body.append(element('h3', 'Related transactions'));
+            const related = new Set();
+            for (const change of model.changes.values()) {
+                if (change.lot_id === id) related.add(change.transaction_id);
+            }
+            for (const transaction of related) body.append(transactionLink(transaction));
+            if (!related.size) body.append(element('p', 'No lot changes recorded.'));
+        });
+    }
+
+    function show(id) {
+        const row = model.register.get(id);
+        if (!row) return;
+        push('Transaction', () => {
+            body.append(element('h3', row.title, 'record-title'),
+                element('p', amountText(row.amount) + ' ' + (row.currency || ''), 'value'));
+            fields(body, [
+                ['Account', row.account?.name], ['Entered', row.entered_date], ['Posted', row.posted_date],
+                ['Memo', row.note], ['Statement memo', row.fi_note], ['Check', row.check_number],
+                ['Reference', row.reference], ['Record ID', id],
+            ]);
+            if (row.investment_code != null || row.position_id) {
+                body.append(element('h3', 'Investment'));
+                if (!row.position_id) body.append(element('p', 'Missing position', 'notice'));
+                fields(body, [
+                    ['Security', row.security], ['Ticker', row.ticker], ['Action code', row.investment_code],
+                    ['Acquired', row.acquisition_date], ['Units', amountText(row.units, 0)],
+                    ['Commission', amountText(row.commission)], ['Cost basis', amountText(row.cost_basis)],
+                ]);
+            }
+            body.append(element('h3', row.entries.length > 1 ? 'Splits' : 'Entry'));
+            if (!row.entries.length) body.append(element('p', 'No entries recorded.', 'notice'));
+            for (const entry of row.entries) {
+                const group = element('section');
+                fields(group, [
+                    [entry.category?.replaceAll(':', ' › ') || 'Uncategorized', amountText(entry.amount)],
+                    ['Memo', entry.note],
+                ]);
+                if (entry.transfer_status === 'paired' && model.register.has(entry.other_transaction_id)) {
+                    group.append(button('View transfer', () => show(entry.other_transaction_id)));
+                } else if (entry.transfer_ref) {
+                    const label = entry.transfer_status === 'account_only' ? 'Account only' : 'Unresolved';
+                    fields(group, [[label, entry.transfer_ref]]);
+                }
+                body.append(group);
+            }
+            if (row.changes.length) body.append(element('h3', 'Lot changes'));
+            for (const change of row.changes) {
+                const group = element('section');
+                const lot = model.lots.get(change.lot_id);
+                if (lot) group.append(button('Lot #' + lot.id, () => lotDetails(lot.id)));
+                fields(group, [
+                    ['Acquired', lot?.acquisition_date],
+                    ['Units', amountText(change.before_units, 0) + ' → ' + amountText(change.after_units, 0)],
+                    ['Cost basis', amountText(change.before_cost_basis) + ' → ' + amountText(change.after_cost_basis)],
+                ]);
+                body.append(group);
+            }
+        });
+    }
+
+    function affected(key, item) {
+        const group = element('section');
+        if (key === 'unmatched_lots') {
+            group.append(button('Lot #' + item, () => lotDetails(item)));
+        } else if (key === 'broken') {
+            const [table, id, target] = item;
+            group.append(element('p', table + ' #' + id + ' → ' + target));
+            const transaction = table === 'transactions' ? id : model[table]?.get(id)?.transaction_id;
+            if (transaction) group.append(transactionLink(transaction));
+        } else if (key === 'unequal') {
+            for (const id of item) group.append(transactionLink(id));
+        } else if (Array.isArray(item)) {
+            group.append(element('p', 'Entry #' + item[0] + ' · ' + model.entries.get(item[0])?.transfer_ref),
+                transactionLink(item[1]));
+        } else {
+            group.append(transactionLink(item));
+        }
+        body.append(group);
+    }
+
+    function checkGroup(title, labels) {
+        body.append(element('h3', title));
+        for (const [key, label] of Object.entries(labels)) {
+            const items = checks[key];
+            const line = items.length
+                ? button('', () => push(label, () => items.forEach(item => affected(key, item))))
+                : element('div');
+            line.className = 'check';
+            line.append(element('span', label), element('span', items.length || '✓',
+                items.length ? 'attention' : 'credit'));
+            body.append(line);
+        }
+    }
+    const count = Object.keys({...review, ...integrity}).reduce((sum, key) => sum + checks[key].length, 0);
+    document.getElementById('issues').textContent = count || '';
+    document.getElementById('checks').onclick = () => push('Migration checks', () => {
+        body.append(element('p', 'All accounts are included, even when hidden from the register.'));
+        fields(body, [
+            ['Transactions', model.register.size.toLocaleString()],
+            ['Multi-entry transactions', checks.splits.toLocaleString()],
+            ['Paired transfers', checks.paired.toLocaleString()],
+            ['Lots', model.lots.size.toLocaleString()],
+        ]);
+        checkGroup('Review', review);
+        checkGroup('Consistency', integrity);
+    });
+    return show;
+}

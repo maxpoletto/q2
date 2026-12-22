@@ -17,6 +17,10 @@ from .snapshot import load
 WEB = Path(__file__).with_name("web")
 ASSETS = {
     "/": ("index.html", "text/html"),
+    "/app.css": ("app.css", "text/css"),
+    "/model.mjs": ("model.mjs", "text/javascript"),
+    "/details.mjs": ("details.mjs", "text/javascript"),
+    "/sortable-table.js": ("sortable-table.js", "text/javascript"),
     "/app.mjs": ("app.mjs", "text/javascript"),
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "

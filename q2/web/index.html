@@ -5,9 +5,66 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <title>Q2 · Register</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/sortable-table.js" defer></script>
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
-  <main id="status" role="status">Opening Q2…</main>
+  <div id="status" role="status">Opening Q2…</div>
+  <div id="workspace" hidden>
+    <aside id="accounts" aria-label="Accounts">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16m-16 6h16M8 22h9" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
+        Q2
+        <button id="hide" class="mobile" aria-label="Hide accounts">×</button>
+      </div>
+      <button id="all"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        All accounts <span id="account-count"></span>
+      </button>
+      <nav id="groups" aria-label="Account list"></nav>
+      <div class="visibility">
+        <label><input id="closed" type="checkbox">Include closed</label>
+        <label><input id="inactive" type="checkbox">Include inactive</label>
+      </div>
+    </aside>
+    <main id="main">
+      <header>
+        <button id="show" aria-label="Show accounts" class="mobile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+        <div class="heading">
+          <h1 id="title">Register</h1>
+          <div id="summary" aria-live="polite"></div>
+        </div>
+        <span class="readonly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Read-only</span>
+        <button id="checks" class="outline"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6q0 5-8 9-8-4-8-9V6zM8.5 12l2.5 2.5 5-5"/></svg>Migration checks<span id="issues"></span></button>
+      </header>
+      <section id="welcome" hidden>
+        <h2>Open your first register</h2>
+        <p>Start Q2 from a terminal with a Quicken backup or a Q2 reader export.</p>
+        <code>q2 data/example.quickenbackup</code>
+        <code>q2 data/register.sqlite</code>
+        <p>Run <code>q2</code> to reopen the last file.</p>
+      </section>
+      <div id="filters" role="search">
+        <label class="search">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+          <input type="search" id="query" placeholder="Search transactions" aria-label="Search transactions" autocomplete="off"><kbd>/</kbd>
+        </label>
+        <div class="dates">
+          <label>From <input type="date" id="from"></label>
+          <label>To <input type="date" id="to"></label>
+        </div>
+        <button id="reset" disabled>Clear</button>
+      </div>
+      <div id="register"></div>
+    </main>
+  </div>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="panel-header">
+      <button id="back" hidden>Back</button>
+      <h2 id="panel-title"></h2>
+      <button id="close" aria-label="Close" autofocus>×</button>
+    </div>
+    <div id="details"></div>
+  </dialog>
 </body>
 </html>

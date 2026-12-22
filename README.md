@@ -1,20 +1,64 @@
 # Q2
 
-Run `python3 -m q2 data/*.quickenbackup` or `python3 -m q2 data/register.sqlite`
-to open a read-only snapshot in the default browser. See [local launch](docs/launcher.md)
-for installation and privacy details.
+Browse a Quicken for Mac backup or a Q2 reader SQLite export in a local,
+read-only register. Python 3.11+ with SQLite serialization support and a
+modern browser are sufficient. There are no third-party runtime packages.
+The reader has been tested with Quicken for Mac 9.2.2.
 
-## Quicken for Mac backup reader
+## Open a register
 
-Read the financial records in an unencrypted `.quickenbackup` locally. The
-reader has been tested with Quicken for Mac 9.2.2. It uses Python 3.11 or
-newer with the standard library's SQLite serialization support.
+Keep your financial files under the Git-ignored `data/` directory. If it
+doesn't exist, create it with `mkdir -m 700 data` on Unix. From this checkout,
+with one backup in that directory, run
 
-## Run it
+```sh
+python3 -m q2 data/*.quickenbackup
+```
 
-From the project root, keep backups and exports in the Git-ignored `data/`
-directory. On Unix, create it with owner-only access using `mkdir -m 700 data`
-if it doesn't exist. With one backup there, print an aggregate report with
+To install the `q2` command, run `python3 -m pip install .` from the project
+root in a virtual environment. On Windows use `py` in place of `python3`
+and give the full file name. Quote paths containing spaces.
+
+```sh
+q2 "data/example.quickenbackup"
+q2 data/register.sqlite
+q2
+```
+
+Each command opens the default browser and keeps a local server running
+until you press Ctrl-C. Close the tab to discard the loaded records.
+`q2` reopens the path in `~/.config/q2/last-file`. Without a usable path,
+it shows opening instructions. Neither input file is modified.
+
+Use `q2 --no-browser` to print a private launch link instead. Anyone with
+that link and access to your local server can read the register. Avoid
+sharing or logging it. Q2 removes the token from the address bar on load.
+After refreshing the tab, open the original link or launch Q2 again.
+
+## Browse and verify
+
+- Choose an account or **All accounts**. Closed accounts and other inactive
+  accounts start hidden. Use the two checkboxes to include them.
+- Press `/` to search payees, memos, categories, securities or references.
+  Date filters include both endpoints and use the entered date. Click
+  column headings to sort. Amount sorting compares the displayed currencies'
+  nominal amounts without conversion.
+- Open a row by clicking it or pressing Enter on the payee or action.
+  Inspect the posted date, ordered splits, transfers and any lot changes.
+  **View transfer** opens the other side even in a hidden account. **Back**
+  returns within the detail panel. Escape closes it without losing the list.
+- **Migration checks** includes hidden accounts. Select a check to see its
+  affected records. The badge counts findings, so one record can contribute
+  to several checks. Review items highlight ambiguous source data.
+  Consistency checks compare records inside the source. Q2 does not yet
+  independently reconcile account balances or calculate valuations.
+
+The register loads once and uses no remote services. See the [local server
+design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
+
+## Quicken command-line reader
+
+To print an aggregate report without opening the browser, run
 
 ```sh
 python3 quicken.py data/*.quickenbackup
@@ -113,5 +157,10 @@ ORDER BY entered_date, order_id, id;
   The projection omits attachments, reports, schedules, app settings and
   online banking configuration. It does not import MT940 or CAMT.053 statements.
 
-Run `python3 -m unittest -v` to test with a synthetic backup. The tests do
-not access your financial files.
+## Tests
+
+Run `python3 -m unittest -v` and `node --test tests/model.test.mjs`.
+The HTTP tests need permission to bind a loopback port. Browser tests in
+`node tests/browser.cjs` additionally require Playwright for Node and its
+Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.
+These tests generate synthetic data and never use your financial files.
