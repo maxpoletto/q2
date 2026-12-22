@@ -1,7 +1,6 @@
 """Read a Quicken for Mac backup into a standalone, queryable SQLite register."""
 
 import argparse
-from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -102,15 +101,57 @@ def _check_entries(db):
         FROM register t LEFT JOIN entries e ON e.transaction_id = t.id
         ORDER BY t.id
     """)
-    splits = mismatches = 0
-    for (_, amount), group in groupby(rows, key=lambda row: (row[0], row[1])):
+    splits, mismatches = 0, []
+    for (transaction, amount), group in groupby(rows, key=lambda row: (row[0], row[1])):
         parts = [row[2] for row in group]
         splits += len(parts) > 1
         # Avoid binary floating point accumulation and rounding to a single currency.
         if (amount is None or None in parts
                 or sum(Decimal(str(p)) for p in parts) != Decimal(str(amount))):
-            mismatches += 1
+            mismatches.append(str(transaction))
     return splits, mismatches
+
+
+def migration_checks(db):
+    """Return source IDs for review. All identifiers travel as strings."""
+    def ids(query):
+        return [str(row[0]) for row in db.execute(query)]
+
+    splits, mismatches = _check_entries(db)
+    checks = {
+        "splits": splits, "entries": mismatches,
+        "paired": 0, "unequal": [], "unresolved": [], "account_only": [],
+        "unknown": ids("""SELECT id FROM register WHERE entity = 'InvestmentTransaction'
+                          AND investment_action IS NULL ORDER BY id"""),
+        "no_position": ids("""SELECT id FROM register WHERE entity = 'InvestmentTransaction'
+                              AND position_id IS NULL ORDER BY id"""),
+        "unmatched_lots": ids("SELECT id FROM unmatched_lots ORDER BY id"),
+        "broken": [[table, str(key), parent] for table, key, parent, _
+                   in db.execute("PRAGMA foreign_key_check")],
+        "other": ids("SELECT id FROM transactions EXCEPT SELECT id FROM register ORDER BY id"),
+    }
+    for status, entry, transaction in db.execute("""
+        SELECT r.status, e.id, e.transaction_id FROM transfers r
+        JOIN entries e ON r.entry_id = e.id
+        WHERE r.status IN ('unresolved', 'account_only') ORDER BY e.id
+    """):
+        checks[status].append([str(entry), str(transaction)])
+
+    for first, second, left, right, same_currency in db.execute("""
+        SELECT t.id, o.transaction_id, e.amount, o.amount, a.currency = b.currency
+        FROM transfers r
+        JOIN entries e ON r.entry_id = e.id
+        JOIN entries o ON r.other_entry_id = o.id
+        JOIN transactions t ON e.transaction_id = t.id
+        JOIN accounts a ON t.account_id = a.id
+        JOIN accounts b ON r.other_account_id = b.id
+        WHERE e.id < o.id ORDER BY e.id
+    """):
+        checks["paired"] += 1
+        if same_currency and (left is None or right is None or
+                              Decimal(str(left)) != -Decimal(str(right))):
+            checks["unequal"].append([str(first), str(second)])
+    return checks
 
 
 def summary(db):
@@ -125,40 +166,28 @@ def summary(db):
     cash = count("register", "entity = 'CashFlowTransaction'")
     investments = total - cash
     user_tags = count("tags", "entity = 'UserTag'")
-    unknown = count("register", "entity = 'InvestmentTransaction' AND investment_action IS NULL")
-    no_position = count("register", "entity = 'InvestmentTransaction' AND position_id IS NULL")
-    splits, mismatches = _check_entries(db)
-    links = Counter(row[0] for row in db.execute("SELECT status FROM transfers"))
-    unequal = db.execute("""
-        SELECT count(*) FROM transfers r
-        JOIN entries e ON r.entry_id = e.id
-        JOIN entries o ON r.other_entry_id = o.id
-        JOIN transactions t ON e.transaction_id = t.id
-        JOIN accounts a ON t.account_id = a.id
-        JOIN accounts b ON r.other_account_id = b.id
-        WHERE e.id < o.id AND a.currency = b.currency AND e.amount <> -o.amount
-    """).fetchone()[0]
-    broken = sum(1 for _ in db.execute("PRAGMA foreign_key_check"))
+    checks = migration_checks(db)
+    totals = {k: len(v) if isinstance(v, list) else v for k, v in checks.items()}
     return "\n".join([
         f"{count('accounts'):,} accounts ({count('accounts', 'closed = 1'):,} closed), "
         f"{currencies} currencies",
         f"{total:,} register transactions ({cash:,} cash flow, {investments:,} investment), "
         f"{first} to {last}" if total else "No register transactions",
-        f"{count('entries'):,} entries, {splits:,} multi-entry transactions, "
-        f"{mismatches:,} entry total mismatches",
+        f"{count('entries'):,} entries, {totals['splits']:,} multi-entry transactions, "
+        f"{totals['entries']:,} entry total mismatches",
         f"{count('payees'):,} payees, {count('categories'):,} categories, "
         f"{user_tags:,} user tags",
-        f"{links['paired'] // 2:,} reciprocal transfer pairs, "
-        f"{links['account_only']:,} account-only references, {links['unresolved']:,} unresolved",
-        f"{unequal:,} same-currency transfer pairs with mismatched amounts",
+        f"{totals['paired']:,} reciprocal transfer pairs, "
+        f"{totals['account_only']:,} account-only references, {totals['unresolved']:,} unresolved",
+        f"{totals['unequal']:,} same-currency transfer pairs with mismatched amounts",
         f"{count('securities'):,} securities, {count('positions'):,} positions, "
         f"{count('lots'):,} lots, {count('lot_changes'):,} lot changes",
-        f"{count('unmatched_lots'):,} lots missing matching initial or latest changes",
+        f"{totals['unmatched_lots']:,} lots missing matching initial or latest changes",
         f"{count('prices'):,} prices, {count('security_splits'):,} security splits, "
         f"{count('exchange_rates'):,} exchange rates",
-        f"{unknown:,} investment transactions with unrecognized action, "
-        f"{no_position:,} without a position",
-        f"{broken:,} broken foreign keys, {count('transactions') - total:,} non-register transactions",
+        f"{totals['unknown']:,} investment transactions with unrecognized action, "
+        f"{totals['no_position']:,} without a position",
+        f"{totals['broken']:,} broken foreign keys, {totals['other']:,} non-register transactions",
     ])
 
 

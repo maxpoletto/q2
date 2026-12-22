@@ -34,6 +34,8 @@ are included. Keep it private.
 ## Query the register
 
 The Python API exposes the same tables and views without a persistent copy.
+Use `quicken.migration_checks(db)` for the record IDs behind the summary.
+The returned IDs are strings so a browser can preserve large integer keys.
 
 ```python
 from pathlib import Path

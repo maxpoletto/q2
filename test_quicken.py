@@ -1,9 +1,10 @@
-from contextlib import closing
-from io import BytesIO
+from contextlib import closing, redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import quicken
@@ -30,6 +31,52 @@ def sample(changes=""):
 
 
 class ReaderTests(unittest.TestCase):
+    def test_affected_records(self):
+        changes = """
+            INSERT INTO ZACCOUNT (Z_PK, ZNAME) VALUES (4, 'Savings');
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT = -15.001 WHERE Z_PK = 3;
+            UPDATE ZTRANSACTION SET ZUSERPAYEE = 999 WHERE Z_PK = 100;
+            DELETE FROM ZLOTMOD;
+        """
+        with quicken.open_backup(sample(changes)) as db:
+            checks = quicken.migration_checks(db)
+            self.assertEqual(checks['entries'], ['101'])
+            self.assertEqual(checks['unequal'], [['101', '102']])
+            self.assertEqual(checks['unresolved'], [['5', '103'], ['6', '103']])
+            self.assertEqual(checks['account_only'], [])
+            self.assertEqual(checks['unknown'], ['105'])
+            self.assertEqual(checks['no_position'], ['105'])
+            self.assertEqual(checks['unmatched_lots'], ['14'])
+            self.assertEqual(checks['broken'], [['transactions', '100', 'payees']])
+            self.assertEqual(checks['other'], ['107'])
+            self.assertEqual(checks['paired'], 1)
+            self.assertEqual(checks['splits'], 2)
+            self.assertIn("2 unresolved", quicken.summary(db))
+
+    def test_mixed_currency_transfer_and_missing_entry(self):
+        changes = """
+            UPDATE ZACCOUNT SET ZCURRENCY = 'USD' WHERE Z_PK = 2;
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT = 13 WHERE Z_PK = 4;
+            DELETE FROM ZCASHFLOWTRANSACTIONENTRY WHERE Z_PK = 8;
+        """
+        with quicken.open_backup(sample(changes)) as db:
+            checks = quicken.migration_checks(db)
+            self.assertEqual(checks['unequal'], [])
+            self.assertEqual(checks['entries'], ['102', '105'])
+
+    def test_reader_cli(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "sample.quickenbackup"
+            target = Path(folder) / "out.sqlite"
+            source.write_bytes(sample().getvalue())
+            with patch('sys.argv', ['quicken', str(source), '--export', str(target)]):
+                with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+                    quicken.main()
+                    self.assertIn("6 register transactions", out.getvalue())
+                    with self.assertRaises(SystemExit) as error:
+                        quicken.main()
+                    self.assertEqual(error.exception.code, 1)
+
     def test_register(self):
         with quicken.open_backup(sample()) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM register").fetchone()[0], 6)
@@ -117,6 +164,8 @@ class ReaderTests(unittest.TestCase):
             archive({"A.quicken/data": b"", "B.quicken/data": b""}),
             archive({"A.quicken/data": b"", "A.quicken/data-wal": b"pending"}),
             sample("DROP TABLE ZTAG;"),
+            sample("DELETE FROM Z_PRIMARYKEY WHERE Z_NAME = 'UserTag';"),
+            archive({"A.quicken/data": b"SQLite format 3\x00" + bytes(256)}),
         ]:
             with self.subTest(), self.assertRaises(quicken.BackupError):
                 with quicken.open_backup(bad):
