@@ -129,7 +129,8 @@ def _compare(obs, accounts, positions, history):
     if measure not in ("cash", "units", "basis"):
         return "context", "Different balance definition"
     rows = history[pid] if pid else history[aid]
-    state = next((r for r in reversed(rows) if r['date'] <= obs["date"]), {})
+    through_cutoff = (r for r in reversed(rows) if r['date'] <= obs["date"])
+    state = next(through_cutoff, {})
     field = {"cash": "amount", "units": "units", "basis": "cost_basis"}[measure]
     value = obs["calculated"] = state.get(field)
     if value is None:
@@ -150,6 +151,11 @@ def _compare(obs, accounts, positions, history):
         step = Decimal(1).scaleb(-obs["places"])
         if actual.quantize(step, rounding=ROUND_HALF_EVEN) == reference:
             return "precision", "Matches at declared precision only"
+    if state["date"] == obs["date"]:
+        prior = next(through_cutoff, {}).get(field)
+        if prior is not None and Decimal(prior) == reference:
+            return "difference", ("The reference matches the prior day's balance. "
+                                  "Review activity on the reference date and the statement cutoff.")
     return "difference", "Calculated minus reference"
 
 

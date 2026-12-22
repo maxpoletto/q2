@@ -57,3 +57,7 @@ references across the entire history. The comparisons themselves stay
 at the selected cutoff. The browser links each comparison to register
 movements since the previous comparable observation, or the full history
 through that day when there is no previous comparison.
+
+If a reference differs at the close of its effective day but matches the
+prior day's recorded balance exactly, Q2 points out the possible cutoff
+issue. The signed difference and the selected date stay unchanged.

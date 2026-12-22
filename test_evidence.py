@@ -106,6 +106,24 @@ class EvidenceTests(unittest.TestCase):
             obs = as_of(load(self.source, self.refs))['observations']
             self.assertEqual([o['status'] for o in obs if o['source']=='report'], [expected]*2)
 
+    def test_prior_day_units_are_a_clue_only_on_the_movement_date(self):
+        from test_reconcile import HISTORY
+        self.source.write_bytes(sample(HISTORY+EVIDENCE+"""
+            UPDATE ZFISTATEMENT SET ZDATEASOF=86400;
+            INSERT INTO ZFISTATEMENT VALUES(95,3,259200,0,0);
+            INSERT INTO ZFIPOSITION VALUES(96,95,'F','TEST',0.17345678,0);
+        """).getvalue())
+        data = load(self.source)
+        first = next(o for o in as_of(data,'2001-01-02')['observations']
+                     if o['source_key']=='position:90')
+        self.assertEqual(first['status'], 'difference')
+        self.assertEqual(first['delta'], '0.05')
+        self.assertIn('prior day', first['reason'])
+        later = next(o for o in as_of(data,'2001-01-04')['observations']
+                     if o['source_key']=='position:96')
+        self.assertEqual(later['status'], 'difference')
+        self.assertNotIn('prior day', later['reason'])
+
     def test_missing_and_uncertain_values_are_never_verified(self):
         self.source.write_bytes(sample(EVIDENCE+"""
             UPDATE ZACCOUNT SET ZONLINEBANKINGLEDGERBALANCEAMOUNT=NULL;
