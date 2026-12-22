@@ -1,13 +1,16 @@
 from contextlib import closing, redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO
+import os
 from pathlib import Path
 import sqlite3
+import runpy
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import zipfile
 
 import quicken
+from q2 import quicken as reader
 
 
 def archive(members):
@@ -31,6 +34,29 @@ def sample(changes=""):
 
 
 class ReaderTests(unittest.TestCase):
+    def test_archive_limits_before_read(self):
+        with zipfile.ZipFile(sample()) as source:
+            info = source.getinfo("Sample.quicken/data")
+            info.flag_bits |= 1
+            with self.assertRaisesRegex(quicken.BackupError, "Encrypted"):
+                reader._read_database(source)
+            info.flag_bits = 0
+            info.file_size = 512 * 1024 * 1024 + 1
+            with self.assertRaisesRegex(quicken.BackupError, "limit"):
+                reader._read_database(source)
+
+    def test_sqlite_capability_and_integrity(self):
+        with patch.object(sqlite3, "Connection", object):
+            with self.assertRaisesRegex(quicken.BackupError, "serialization"):
+                with quicken.open_backup(BytesIO()):
+                    self.fail("expected capability check")
+        with zipfile.ZipFile(sample()) as source:
+            bad = bytearray(source.read("Sample.quicken/data"))
+        bad[36:40] = (5).to_bytes(4, "big")
+        with self.assertRaisesRegex(quicken.BackupError, "quick_check"):
+            with quicken.open_backup(archive({"A.quicken/data": bad})):
+                self.fail("expected consistency check")
+
     def test_affected_records(self):
         changes = """
             INSERT INTO ZACCOUNT (Z_PK, ZNAME) VALUES (4, 'Savings');
@@ -69,6 +95,11 @@ class ReaderTests(unittest.TestCase):
             source = Path(folder) / "sample.quickenbackup"
             target = Path(folder) / "out.sqlite"
             source.write_bytes(sample().getvalue())
+            for script in [quicken.__file__, reader.__file__]:
+                with patch('sys.argv', [script, str(source)]), redirect_stdout(StringIO()) as out:
+                    runpy.run_path(script, run_name='__main__')
+                    self.assertIn("6 register transactions", out.getvalue())
+                    self.assertFalse(target.exists())
             with patch('sys.argv', ['quicken', str(source), '--export', str(target)]):
                 with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
                     quicken.main()
@@ -151,7 +182,8 @@ class ReaderTests(unittest.TestCase):
                 quicken.export(db, path)
                 with self.assertRaises(FileExistsError):
                     quicken.export(db, path)
-            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            if os.name == 'posix':
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
             self.assertNotIn(b"omit-this-number", path.read_bytes())
             with closing(sqlite3.connect(path)) as saved:
                 self.assertEqual(saved.execute("PRAGMA integrity_check").fetchone(), ("ok",))

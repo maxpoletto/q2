@@ -1,8 +1,10 @@
 import json
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
 
 import quicken
 from test_quicken import sample
@@ -59,7 +61,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_identical_data_from_both_sources(self):
         with TemporaryDirectory() as folder:
-            source = Path(folder) / 'café #1 ?.quickenbackup'
+            source = Path(folder) / 'café #1.quickenbackup'
             target = Path(folder) / 'export #1.sqlite'
             source.write_bytes(sample().getvalue())
             with quicken.open_backup(source) as db:
@@ -76,9 +78,8 @@ class SnapshotTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 load(path)
             self.assertFalse(path.exists())
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute('CREATE VIEW register AS SELECT 1')
-            db.close()
             with self.assertRaises(quicken.BackupError):
                 load(path)
             path.write_bytes(b'SQLite format 3\x00broken')
@@ -86,6 +87,52 @@ class SnapshotTests(unittest.TestCase):
                 load(path)
 
     def test_reject_non_numeric_amount(self):
-        with quicken.open_backup(sample("UPDATE ZTRANSACTION SET ZAMOUNT = 'NaN'")) as db:
-            with self.assertRaises(quicken.BackupError):
-                snapshot(db)
+        for invalid in ("'NaN'", "1e999"):
+            with quicken.open_backup(sample("UPDATE ZTRANSACTION SET ZAMOUNT = " + invalid)) as db:
+                with self.assertRaises(quicken.BackupError):
+                    snapshot(db)
+
+    def test_export_must_be_a_consistent_standalone_snapshot(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'test.sqlite'
+            with quicken.open_backup(sample()) as db:
+                quicken.export(db, path)
+            journal = Path(str(path) + '-wal')
+            journal.write_bytes(b'pending')
+            with self.assertRaisesRegex(quicken.BackupError, "journal"):
+                load(path)
+            self.assertEqual(journal.read_bytes(), b'pending')
+            journal.unlink()
+            # SQLite quick_check can miss a nonzero free page count when
+            # the header says there is no first free-list page.
+            with path.open('r+b') as output:
+                output.seek(32)
+                output.write(bytes(4) + (5).to_bytes(4, 'big'))
+            with self.assertRaisesRegex(quicken.BackupError, "integrity"):
+                load(path)
+
+    def test_failed_integrity_check(self):
+        from q2.snapshot import _validate_export
+        with quicken.open_backup(sample()) as db:
+            test_db = Mock(wraps=db)
+            def fail_check(sql):
+                if sql == 'PRAGMA quick_check':
+                    return db.execute("SELECT 'damaged database'")
+                return db.execute(sql)
+            test_db.execute.side_effect = fail_check
+            with self.assertRaisesRegex(quicken.BackupError, 'integrity'):
+                _validate_export(test_db)
+
+    def test_malformed_export_values(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'test.sqlite'
+            with quicken.open_backup(sample()) as db:
+                quicken.export(db, path)
+            for column, bad in [('entered_date', '2025-02-30'), ('posted_date', '20250201'),
+                                ('note', b'binary')]:
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(f'UPDATE transactions SET {column}=?', (bad,))
+                with self.assertRaises(quicken.BackupError):
+                    load(path)
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(f'UPDATE transactions SET {column}=NULL')

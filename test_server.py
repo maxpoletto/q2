@@ -3,6 +3,7 @@ import gzip
 from http.client import HTTPConnection
 from io import StringIO
 import json
+import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -61,6 +62,14 @@ class LocalServerTests(unittest.TestCase):
         for method in ['PUT', 'HEAD', 'OPTIONS', 'POST', 'DELETE']:
             self.assertEqual(self.request(method=method, **self.auth)[0].status, 405)
 
+    def test_asset_error_does_not_log_paths(self):
+        with patch.object(server, 'WEB', Path('/nonexistent/q2/assets')), \
+             redirect_stderr(StringIO()) as errors:
+            with self.assertRaises(ConnectionError):
+                self.request('/')
+        self.assertIn('browser request', errors.getvalue())
+        self.assertNotIn('assets', errors.getvalue())
+
 
 class LaunchTests(unittest.TestCase):
     def setUp(self):
@@ -110,3 +119,12 @@ class LaunchTests(unittest.TestCase):
         self.assertTrue(launched.called)
         self.assertEqual(status, 0)
         self.assertIn('/#', out)
+
+    def test_module_entry_and_browser_error(self):
+        with patch('sys.argv', ['q2']), patch('webbrowser.open', side_effect=OSError), \
+             patch.object(server.RegisterServer, 'serve_forever', side_effect=KeyboardInterrupt), \
+             redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()), \
+             self.assertRaises(SystemExit) as exit_status:
+            runpy.run_module('q2', run_name='__main__')
+        self.assertEqual(exit_status.exception.code, 0)
+        self.assertIn('/#', out.getvalue())

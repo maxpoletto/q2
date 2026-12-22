@@ -1,6 +1,7 @@
 """Build the self-contained, read-only register used by the browser."""
 
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 import sqlite3
 
@@ -13,9 +14,20 @@ def _records(db, query, decimals=()):
     columns = [description[0] for description in cursor.description]
     keys = [i for i, key in enumerate(columns) if key == 'id' or key.endswith('_id')]
     amounts = [columns.index(key) for key in decimals]
+    dates = [i for i, key in enumerate(columns) if key.endswith('_date')]
     rows = []
     for record in cursor:
         row = list(record)
+        if any(isinstance(value, bytes) for value in row):
+            raise quicken.BackupError("Unexpected binary data in the register.")
+        for i in dates:
+            if row[i] is not None:
+                try:
+                    parsed = date.fromisoformat(row[i])
+                except (ValueError, TypeError) as exc:
+                    raise quicken.BackupError("Invalid calendar date in the register.") from exc
+                if row[i] != parsed.isoformat():
+                    raise quicken.BackupError("Expected calendar dates in YYYY-MM-DD format.")
         for i in keys:
             if row[i] is not None:
                 row[i] = str(row[i])
@@ -86,11 +98,15 @@ def load(path):
     """Open one backup or standalone reader export without creating files."""
     path = Path(path)
     with path.open("rb") as source:
-        is_sqlite = source.read(16) == b"SQLite format 3\x00"
+        header = source.read(40)
     try:
-        if not is_sqlite:
+        if not header.startswith(b"SQLite format 3\x00"):
             with quicken.open_backup(path) as db:
                 return snapshot(db)
+        # The SQLite header's first free-list page and total free page
+        # count must either both be zero or both be nonzero.
+        if any(header[32:36]) != any(header[36:40]):
+            raise quicken.BackupError("SQLite free-list integrity check failed.")
         if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
             raise quicken.BackupError("Use a standalone export without a journal.")
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"

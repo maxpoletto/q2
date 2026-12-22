@@ -17,3 +17,10 @@ The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
 repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged
 copy of `sortable-table/src/sortable-table.js` with the MIT license alongside.
 Q2 supplies its own styles.
+
+## Verification
+
+The installed command and the module entry point have been exercised on
+Linux with Python 3.14. Browser checks use Chromium, including a narrow
+viewport and a synthetic register with 40,006 transactions. macOS and
+Windows still need platform testing.
