@@ -4,6 +4,9 @@ __pycache__/
 *.quickenbackup
 *.quicken/
 *.sqlite*
+*.q2
+*.q2-*
+.q2-*.tmp*
 *.db
 /build/
 /dist/

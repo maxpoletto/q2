@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import reconcile
+from . import reconcile, native
 from .quicken import BackupError
 from .snapshot import load
 
@@ -40,7 +40,30 @@ def reconcile_command(argv):
         print("No reference at this cutoff. Internal checks only.")
 
 
-COMMANDS = {"reconcile": reconcile_command}
+def create_command(argv):
+    parser = argparse.ArgumentParser(prog="q2 create")
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args(argv)
+    native.create(args.destination)
+    print("Created an empty Q2 file.")
+
+
+def import_command(argv):
+    parser = argparse.ArgumentParser(prog="q2 import")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--references", type=Path)
+    args = parser.parse_args(argv)
+    native.import_file(args.source, args.destination, args.references)
+    with native.open_file(args.destination) as db:
+        count = db.execute("SELECT count(*) FROM source_records").fetchone()[0]
+        findings = db.execute("SELECT count(*) FROM import_findings").fetchone()[0]
+        print(f"Imported {count:,} source records. {findings:,} findings for review.")
+        if db.execute('SELECT kind FROM import_batches').fetchone()[0] == 'export':
+            print("Reader exports omit institution evidence.")
+
+
+COMMANDS = {"reconcile": reconcile_command, "create": create_command, "import": import_command}
 
 
 def run(argv):

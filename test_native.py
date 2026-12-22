@@ -132,6 +132,34 @@ class NativeTests(unittest.TestCase):
             native.import_file(reader, self.path)
         self.assertFalse(self.path.exists())
 
+    def test_dropped_quote_or_link_blocks_publication(self):
+        from q2.migrate import Migration
+        original = Migration.run
+        for table in ('prices', 'download_matches', 'entry_tags', 'investment_events',
+                      'transfer_references', 'transfers', 'source_records'):
+            def drop_rows(migration, *args):
+                original(migration, *args)
+                migration.db.execute('DELETE FROM ' + table)
+            with self.subTest(table=table), patch.object(Migration, 'run', drop_rows):
+                destination = self.root / (table + '.q2')
+                with self.assertRaises(BackupError):
+                    native.import_file(self.source, destination)
+                self.assertFalse(destination.exists())
+
+    def test_broken_mapping_cycle_or_reused_leg_cannot_be_opened(self):
+        for i, statement in enumerate([
+            "UPDATE source_records SET native_id=999 WHERE native_table='prices'",
+            "UPDATE categories SET parent_id=id",
+            """INSERT INTO transfer_references(entry_id,status)
+               SELECT other_entry_id,'unresolved' FROM transfers""",
+        ]):
+            destination = self.root / f'{i}.q2'
+            native.import_file(self.source, destination)
+            with closing(sqlite3.connect(destination)) as db, db:
+                db.execute(statement)
+            with self.subTest(statement=statement), self.assertRaises(BackupError):
+                load(destination)
+
     def test_investment_quotes_and_evidence(self):
         from test_evidence import EVIDENCE, HEADER
         from test_reconcile import HISTORY
@@ -170,3 +198,55 @@ class NativeTests(unittest.TestCase):
             with self.assertRaisesRegex(BackupError, 'source ID'):
                 native.import_file(self.source, self.path)
             self.assertFalse(self.path.exists())
+
+    def test_empty_and_reader_parity(self):
+        from q2.reconcile import as_of, records
+        from test_reconcile import HISTORY
+        from test_evidence import EVIDENCE
+        empty = self.root / 'empty.q2'
+        native.create(empty)
+        self.assertFalse(as_of(load(empty))['cash'])
+        self.source.write_bytes(sample(HISTORY+EVIDENCE).getvalue())
+        native.import_file(self.source, self.path)
+        original, migrated = load(self.source), load(self.path)
+        with native.open_file(self.path) as db:
+            mapping = {(entity, str(k)): str(v) for entity,k,v in
+                       db.execute('SELECT entity,source_id,native_id FROM source_records')}
+        self.assertEqual(len(migrated['observations']['rows']), 4)
+        self.assertEqual([r['status'] for r in records(original,'observations')],
+                         [r['status'] for r in records(migrated,'observations')])
+        for table in ['register','lots','changes','entries','accounts','positions','security_splits']:
+            before, after = list(records(original, table)), list(records(migrated, table))
+            self.assertEqual(len(before), len(after))
+            for old, new in zip(before,after):
+                for key, value in old.items():
+                    parent = {'id':{'register':'transactions','changes':'lot_changes'}.get(table,table),
+                              'transaction_id':'transactions', 'position_id':'positions',
+                              'lot_id':'lots','account_id':'accounts','other_account_id':'accounts',
+                              'other_transaction_id':'transactions','security_id':'securities'}.get(key)
+                    if parent and value is not None:
+                        value = mapping[parent, value]
+                    self.assertEqual(value, new[key], (table, key))
+        for day in ['2000-12-31','2001-01-01','2001-01-02','2001-01-03']:
+            for key in ['cash','holdings','lots','findings','observations']:
+                def values(data):
+                    return [{k:v for k,v in r.items() if not k.endswith('_id')}
+                            for r in as_of(data,day)[key]]
+                self.assertEqual(values(original),values(migrated))
+        with self.assertRaises(BackupError):
+            native.import_file(self.path, self.root / 'again.q2')
+
+    def test_create_import_commands_and_provenance(self):
+        from q2.server import main
+        from q2.quicken import open_backup, export
+        from contextlib import redirect_stdout
+        from io import StringIO
+        reader = self.root / 'old.sqlite'
+        with open_backup(self.source) as db:
+            export(db, reader)
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main(['create',str(self.root/'blank.q2')]),0)
+            self.assertEqual(main(['import',str(reader),str(self.path)]),0)
+        with native.open_file(self.path) as db:
+            self.assertEqual(db.execute('SELECT kind FROM import_batches').fetchone()[0], 'export')
+        self.assertEqual(len(load(self.path)['register']['rows']),6)

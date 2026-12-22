@@ -1,8 +1,8 @@
 # Q2
 
-Browse a Quicken for Mac backup or a Q2 reader SQLite export in a local,
-read-only register. Python 3.11+ with SQLite serialization support and a
-modern browser are sufficient. There are no third-party runtime packages.
+Browse a native Q2 file, a Quicken for Mac backup or a reader SQLite export
+in a local, read-only register. Use Python 3.11+ with SQLite 3.37+ and
+serialization support, and a modern browser. There are no third-party runtime packages.
 The reader has been tested with Quicken for Mac 9.2.2.
 
 ## Open a register
@@ -22,18 +22,47 @@ and give the full file name. Quote paths containing spaces.
 ```sh
 q2 "data/example.quickenbackup"
 q2 data/register.sqlite
+q2 data/main.q2
 q2
 ```
 
 Each command opens the default browser and keeps a local server running
 until you press Ctrl-C. Close the tab to discard the loaded records.
 `q2` reopens the path in `~/.config/q2/last-file`. Without a usable path,
-it shows opening instructions. Neither input file is modified.
+it shows opening instructions. Opening a file leaves its contents unchanged.
 
 Use `q2 --no-browser` to print a private launch link instead. Anyone with
 that link and access to your local server can read the register. Avoid
 sharing or logging it. Q2 removes the token from the address bar on load.
 After refreshing the tab, open the original link or launch Q2 again.
+
+## Create a Q2 file
+
+Import directly from a backup to retain the available dated institution
+balances and holdings. With one backup in `data/`, run
+
+```sh
+python3 -m q2 import data/*.quickenbackup data/main.q2
+python3 -m q2 data/main.q2
+```
+
+The import prints a count of source records and findings to review. It
+preserves the recorded history, including discrepancies. Check **Migration
+checks** and **Reconciliation** before relying on balances. The browser
+is read-only, including for new files.
+
+To start empty, run `q2 create data/blank.q2`. An existing reader export
+can also be imported with `q2 import data/register.sqlite data/from-reader.q2`.
+That export lacks the institution observations. To include normalized
+[report comparisons](#reconcile-at-a-date) during import, supply
+`--references data/checks.csv` with the input file's IDs.
+
+**Q2 files contain unencrypted financial data.** Use a private directory.
+Each command creates a new file, requires a filesystem supporting hard links
+and refuses to replace an existing path. Native files use fixed-point
+integers for money, units, basis, prices and exchange rates. An amount
+outside the supported range or precision stops the import. See the
+[native file design](docs/native.md) for details.
 
 ## Browse and verify
 
@@ -187,7 +216,8 @@ date,account_id,position_id,measure,currency,value,places
 2025-12-31,2,15,basis,USD,100.00,2
 ```
 
-Use the IDs for the opened file. Leave places blank for exact comparison.
+Use the IDs for the opened file. Q2 assigns new IDs during import and
+keeps the mapping to the originals. Leave places blank for exact comparison.
 Specify places only for known report rounding (half-even). See
 [reconciliation](docs/reconciliation.md) for limits. No independent report
 is assumed. A balance calculated from recorded activity may be incomplete.

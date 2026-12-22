@@ -1,14 +1,16 @@
 # Browser snapshot
 
 `q2.snapshot.load(path)` reads a Quicken backup in memory or opens a standalone
-reader export in immutable, read-only mode. For exports the table and view
+reader export or [native file](native.md) in immutable, read-only mode.
+For exports the table and view
 definitions must match the bundled SQL. A journal or an incompatible schema
 causes an error. The reader checks SQLite integrity, calendar dates and
-financial values before sending data. The browser receives a complete snapshot and never opens
-SQLite. Neither source is a writable Q2 database.
+financial values before sending data. The browser receives a complete
+snapshot and never opens SQLite. The snapshot includes positions, split
+events, [dated histories, observations and findings](reconciliation.md).
 
 Each of `accounts`, `register`, `entries`, `lots` and `changes` contains a
-`columns` array and a `rows` array. The first field is the source ID, unique
+`columns` array and a `rows` array. The first field is the opened file's ID, unique
 within its table. All IDs are strings. Register rows arrive in descending
 entered date, source order and ID. Entries arrive in split order.
 `transaction_id` links entries and lot changes to the register.

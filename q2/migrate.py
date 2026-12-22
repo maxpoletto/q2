@@ -17,6 +17,10 @@ UNITS = set('''units placeholder_target_units placeholder_units_on_target_date
                placeholder_cost_basis_units initial_units latest_units before_units
                after_units after_position_units shares_per_contract'''.split())
 DOMAINS = {**dict.fromkeys(MONEY, 0), **dict.fromkeys(UNITS, 1)}
+EVENTS = """SELECT t.*, t.id transaction_id, r.investment_action
+    FROM transactions t LEFT JOIN register r ON r.id=t.id
+    WHERE t.entity='InvestmentTransaction' OR t.position_id IS NOT NULL
+        OR t.units IS NOT NULL OR t.cost_basis IS NOT NULL"""
 
 
 def scales_for(source):
@@ -48,7 +52,7 @@ def account_kind(raw):
     return 'other'
 
 
-def category_check(db):
+def check_links(db):
     leftover = db.execute("""
         WITH RECURSIVE tree(id) AS (
             SELECT id FROM categories WHERE parent_id IS NULL
@@ -58,6 +62,41 @@ def category_check(db):
     """).fetchone()
     if leftover:
         raise BackupError('Category cycle or missing parent')
+    if db.execute("""
+        SELECT entry_id FROM (
+            SELECT entry_id FROM transfers
+            UNION ALL SELECT other_entry_id FROM transfers
+            UNION ALL SELECT entry_id FROM transfer_references
+        ) GROUP BY entry_id HAVING count(*) > 1 LIMIT 1
+    """).fetchone():
+        raise BackupError('Transfer leg used more than once')
+    targets = set(LEDGER + INVESTMENTS) - {'exchange_rates'}
+    targets.update(('categories', 'fx_quotes'))
+    for (target,) in db.execute('SELECT DISTINCT native_table FROM source_records'):
+        if target not in targets or db.execute(f"""
+            SELECT 1 FROM source_records s LEFT JOIN {target} t ON t.id=s.native_id
+            WHERE s.native_table=? AND t.id IS NULL LIMIT 1
+        """, (target,)).fetchone():
+            raise BackupError('Broken source record mapping')
+
+
+def check_counts(source, db, observations):
+    """Account for every source key, both transfer legs and derived links."""
+    def count(query):
+        return source.execute(f'SELECT count(*) FROM {query}').fetchone()[0]
+
+    expected = {
+        'source_records': sum(count(name) for name in LEDGER + INVESTMENTS),
+        'entry_tags': count('entry_tags'),
+        'download_matches': count('transactions WHERE download_id IS NOT NULL'),
+        'transfers': count("transfers WHERE status='paired' AND entry_id<other_entry_id"),
+        'transfer_references': count("transfers WHERE status<>'paired'"),
+        'investment_events': count(f'({EVENTS})'),
+        'observations': len(observations),
+    }
+    for name, size in expected.items():
+        if size != db.execute(f'SELECT count(*) FROM {name}').fetchone()[0]:
+            raise BackupError(f'Incomplete import of {name}')
 
 
 class Migration:
@@ -127,7 +166,6 @@ class Migration:
             self.insert(name, self.source.execute(f'SELECT * FROM {name}'))
         self.insert('categories', self.source.execute("SELECT * FROM tags WHERE entity='CategoryTag'"))
         self.insert('tags', self.source.execute("SELECT * FROM tags WHERE entity IS NOT 'CategoryTag'"))
-        category_check(self.db)
         self.insert('transactions', self.source.execute("""
             SELECT *, CASE entity WHEN 'CashFlowTransaction' THEN 'cash'
                         WHEN 'InvestmentTransaction' THEN 'investment' ELSE 'other' END kind
@@ -159,12 +197,7 @@ class Migration:
         for name in INVESTMENTS:
             target = 'fx_quotes' if name == 'exchange_rates' else name
             self.insert(target, self.source.execute(f'SELECT * FROM {name}'))
-        self.insert('investment_events', self.source.execute("""
-            SELECT t.*, t.id transaction_id, r.investment_action
-            FROM transactions t LEFT JOIN register r ON r.id=t.id
-            WHERE t.entity='InvestmentTransaction' OR t.position_id IS NOT NULL
-                OR t.units IS NOT NULL OR t.cost_basis IS NOT NULL
-        """))
+        self.insert('investment_events', self.source.execute(EVENTS))
 
     def evidence(self, observations):
         for obs in observations:

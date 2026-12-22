@@ -33,3 +33,14 @@ Observation mappings follow the new account and position keys. The original
 identifiers remain available in the observations table. Import findings
 use source keys so they can be traced to the reader. Reconciliation is
 recomputed from ledger rows when the file opens.
+
+Import checks the source row counts against the mappings, transfer pairs,
+references, statement matches, tags, investment events and observations.
+Opening verifies mapped target keys, rejects cycles and ensures each
+entry participates in at most one transfer or reference.
+
+`q2/register_views.sql` constructs connection-local views in memory over
+the read-only database. These views rejoin investment events, rebuild
+category paths and both transfer directions, and format integer coefficients
+as exact decimal strings. The same snapshot and reconciliation queries
+then run against all three file types. The views leave the file unchanged.

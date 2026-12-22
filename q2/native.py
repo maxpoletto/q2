@@ -29,6 +29,7 @@ def _expected_schema():
 
 
 def validate(db):
+    from .migrate import check_links
     if db.execute('PRAGMA application_id').fetchone()[0] != APPLICATION_ID:
         raise BackupError('Expected a native Q2 file')
     if db.execute('PRAGMA user_version').fetchone()[0] != VERSION:
@@ -39,6 +40,7 @@ def validate(db):
         raise BackupError('Q2 file failed integrity check')
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise BackupError('Broken Q2 foreign key')
+    check_links(db)
 
 
 @contextmanager
@@ -50,6 +52,7 @@ def open_file(path):
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('PRAGMA temp_store=MEMORY')
         db.execute('PRAGMA foreign_keys=ON')
+        db.execute('PRAGMA mmap_size=268435456')
         db.execute('PRAGMA query_only=ON')
         db.row_factory = sqlite3.Row
         try:
@@ -104,15 +107,38 @@ def import_file(source, destination, references=None):
     with Path(source).open('rb') as stream:
         digest = file_digest(stream, 'sha256').hexdigest()
     with snapshot.open_source(source) as (reader, observations, kind):
+        if kind == 'native':
+            raise BackupError('Use backup to copy a native Q2 file')
         reader.row_factory = sqlite3.Row
         if references:
             observations.extend(evidence.report(references))
         scales = migrate.scales_for(reader)
 
         def populate(db):
-            try:
-                migrate.Migration(reader, db, scales).run(kind, digest, observations)
-            except sqlite3.IntegrityError as exc:
-                raise BackupError(f'Invalid source relationship or field. {exc}') from exc
+            migrate.Migration(reader, db, scales).run(kind, digest, observations)
+            migrate.check_counts(reader, db, observations)
 
-        _create(destination, scales, populate)
+        try:
+            _create(destination, scales, populate)
+        except sqlite3.IntegrityError as exc:
+            raise BackupError(f'Invalid source relationship or field. {exc}') from exc
+
+
+def register_views(db):
+    """Expose exact decimal strings to the same read queries as the Quicken adapter."""
+    from .fixed import display
+    money, units = db.execute("SELECT money_scale,unit_scale FROM file_info").fetchone()
+    db.create_function("money", 1, lambda x: display(x, money), deterministic=True)
+    db.create_function("quantity", 1, lambda x: display(x, units), deterministic=True)
+    db.create_function("unpack", 2, display, deterministic=True)
+    # The file stays mode=ro. Allow writes to in-memory temp solely for these views.
+    db.execute("PRAGMA query_only=OFF")
+    try:
+        db.executescript(Path(__file__).with_name("register_views.sql").read_text('utf-8'))
+    finally:
+        db.execute("PRAGMA query_only=ON")
+    return [dict(row) for row in db.execute("""
+        SELECT date, CAST(account_id AS TEXT) account_id, CAST(position_id AS TEXT) position_id,
+               measure, currency, unpack(value,value_scale) value, places, source, source_key
+        FROM observations ORDER BY id
+    """)]

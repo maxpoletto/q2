@@ -9,7 +9,10 @@ async function serve(mode) {
 from test_quicken import sample
 from test_evidence import EVIDENCE
 from q2.quicken import open_backup
-from q2.snapshot import snapshot
+from q2.snapshot import snapshot, load
+from q2 import native
+from tempfile import TemporaryDirectory
+from pathlib import Path
 from q2.server import RegisterServer
 import sys
 changes = """
@@ -28,9 +31,21 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-obs = []
-with open_backup(sample(changes + EVIDENCE), observations=obs) as db:
-    data = snapshot(db, obs)
+if sys.argv[1] in ('native', 'blank'):
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / 'register.q2'
+        if sys.argv[1] == 'blank':
+            native.create(path)
+        else:
+            src = Path(folder) / 'sample.quickenbackup'
+            src.write_bytes(sample(changes + EVIDENCE).getvalue())
+            native.import_file(src, path)
+            src.unlink()
+        data = load(path)
+else:
+    obs = []
+    with open_backup(sample(changes + EVIDENCE), observations=obs) as db:
+        data = snapshot(db, obs)
 with RegisterServer(None if sys.argv[1]=='empty' else data) as httpd:
     print(httpd.url)
     httpd.serve_forever()
@@ -62,7 +77,27 @@ async function run(browser, mode) {
         const search = page.locator('#query');
         const rows = page.locator('#register tbody tr');
         const button = name => page.getByRole('button', {name, exact:true});
-        if (mode === 'large') {
+        if (mode === 'blank') {
+            await page.getByText('No matching transactions').waitFor();
+            await button('Reconciliation').click();
+            await page.locator('#as-of').fill('2001-01-01');
+            await page.getByText('Accounts · 0', {exact:true}).waitFor();
+        } else if (mode === 'native') {
+            assert.equal(await rows.count(), 5);
+            await search.fill('Station ticket');
+            assert.equal(await rows.count(), 1);
+            await button('Reconciliation').click();
+            await page.locator('#reconciliation .exact > summary').first().click();
+            await page.locator('#reconciliation .exact details summary').first().click();
+            await page.locator('#reconciliation .exact button[data-transaction]').first().click();
+            await page.locator('#panel').getByText('Lot #1', {exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await button('Close reconciliation').click();
+            assert.equal(await rows.count(), 1);
+            await page.setViewportSize({width:375, height:760});
+            await button('Reconciliation').click();
+            assert(await page.locator('#results').evaluate(el => el.scrollWidth <= el.clientWidth));
+        } else if (mode === 'large') {
             const loaded = Date.now() - start;
             assert.equal(await rows.count(), 50);
             await button('Next page').click();
@@ -152,7 +187,7 @@ async function run(browser, mode) {
 (async () => {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
-        for (const mode of ['small', 'empty', 'large']) await run(browser, mode);
+        for (const mode of ['native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

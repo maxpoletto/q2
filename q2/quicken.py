@@ -7,6 +7,7 @@ from decimal import Decimal, localcontext
 from itertools import groupby
 import os
 from pathlib import Path
+import re
 import sqlite3
 import zipfile
 import zlib
@@ -100,6 +101,8 @@ def open_backup(path, *, observations=None):
 
 def decimal_value(value):
     """Use the shortest round-trip representation of Quicken's SQLite numbers."""
+    if isinstance(value, str) and re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
+        return Decimal(value)  # Fixed-point native adapter
     if isinstance(value, (int, float)):
         amount = Decimal(str(value))
         if amount.is_finite():

@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 import sqlite3
 
-from . import quicken, reconcile, evidence
+from . import quicken, reconcile, evidence, native
 
 
 def _records(db, query, decimals=()):
@@ -109,10 +109,10 @@ def _validate_export(db):
 
 @contextmanager
 def open_source(path):
-    """Open one backup or standalone reader export without creating files."""
+    """Open a native file, backup or standalone reader export without creating files."""
     path = Path(path)
     with path.open("rb") as source:
-        header = source.read(40)
+        header = source.read(72)
     try:
         if not header.startswith(b"SQLite format 3\x00"):
             observations = []
@@ -125,11 +125,16 @@ def open_source(path):
             raise quicken.BackupError("SQLite free-list integrity check failed.")
         if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
             raise quicken.BackupError("Use a standalone export without a journal.")
+        if int.from_bytes(header[68:72], 'big') == native.APPLICATION_ID:
+            with native.open_file(path) as db:
+                yield db, native.register_views(db), 'native'
+            return
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.execute("PRAGMA trusted_schema = OFF")
             db.execute("PRAGMA query_only = ON")
             db.execute("PRAGMA temp_store = MEMORY")
+            db.execute("PRAGMA mmap_size=268435456")
             _validate_export(db)
             yield db, [], "export"
     except sqlite3.Error as exc:

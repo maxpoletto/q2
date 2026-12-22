@@ -105,7 +105,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      epilog="Commands: " + ", ".join(commands.COMMANDS))
     parser.add_argument("--references", type=Path, help="dated comparison CSV")
-    parser.add_argument("file", nargs="?", type=Path, help="Quicken backup or reader SQLite export")
+    parser.add_argument("file", nargs="?", type=Path, help="Q2 file, Quicken backup or reader SQLite export")
     parser.add_argument("--no-browser", action="store_true", help="print a private launch link")
     args = parser.parse_args(argv)
     config = Path.home() / ".config" / "q2" / "last-file"
