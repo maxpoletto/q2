@@ -2,12 +2,13 @@
 
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from copy import copy
 from datetime import date
 from fractions import Fraction
 from itertools import groupby
 import re
 
-from . import reconcile
+from . import history, reconcile
 from .quicken import decimal_value
 
 
@@ -66,17 +67,20 @@ def exchange(rows, base, target, start, end, *, latest=False):
             yield day,*result
 
 
-def resolve_prices(rows):
+def resolve_prices(rows, alternatives):
     for day,group in groupby(rows, key=lambda row: row[0]):
         observations = list(group)
         _,text,source = observations[0]
-        if any(Fraction(row[1]) != Fraction(text) for row in observations[1:]):
+        if len(observations)>1:
+            alternatives[day] = [list(r[1:]) for r in observations]
+        if source!='Manual' and any(Fraction(row[1]) != Fraction(text) for row in observations[1:]):
             text,source = None,'Conflict'
         yield [day,text,source]
 
 
 class Market:
     """Only keep the ledger projections needed for on-demand valuation."""
+    store = db = None
 
     def __init__(self, db, data):
         self.ledger = {key:data[key] for key in ('cash_history','position_history')}
@@ -116,6 +120,22 @@ class Market:
                                           'Quicken' + (' · '+source if source else '')))
 
     def query(self, action, **args):
+        if not self.store:
+            return self._query(action,args)
+        with history.connect(*self.store) as db:
+            request = copy(self)
+            request.db = db
+            if action in ('catalog','prices'):
+                request.securities = {k:dict(s) for k,s in self.securities.items()}
+                symbols = Counter()
+                for key,name,ticker,code in db.execute('SELECT id,name,ticker,currency FROM securities'):
+                    request.securities.setdefault(str(key),dict(name=name,ticker=ticker,currency=code))
+                    symbols[ticker] += 1
+                for s in request.securities.values():
+                    s['ambiguous'] = bool(s['ticker'] and symbols[s['ticker']]>1)
+            return request._query(action,args)
+
+    def _query(self, action, args):
         if not all(isinstance(v,str) for v in args.values()):
             raise ValueError('Expected text')
         if action == 'catalog' and not args:
@@ -130,7 +150,9 @@ class Market:
         if start > end:
             raise ValueError('Reversed interval')
         if action == 'prices' and set(args)=={'security'} and args['security'] in self.securities:
-            return dict(points=list(self.series(args['security'],start,end)))
+            alternatives = {}
+            points = list(self.series(args['security'],start,end,alternatives=alternatives))
+            return dict(points=points,alternatives=alternatives)
         if action == 'fx' and set(args)=={'base','target'}:
             base,target = args['base'],args['target']
             if currency(base) and currency(target) and base != target:
@@ -138,13 +160,14 @@ class Market:
                 return dict(points=[[day,decimal(v) if v else None,src] for day,v,src in rows])
         raise ValueError('Unknown market query')
 
-    def series(self, key, start, end, latest=False):
+    def series(self, key, start, end, latest=False, alternatives=None):
         rows = self.prices.get(key,[])
         limit = bisect_right(rows,end,key=lambda r:r[0])
-        if latest and limit:
-            start = max(start,rows[limit-1][0])
-        first = bisect_right(rows,(start,),hi=limit)
-        return resolve_prices(rows[first:limit])
+        lower = max(start,rows[limit-1][0]) if latest and limit else start
+        first = bisect_right(rows,(lower,),hi=limit)
+        extra = list(history.prices(self.db,key,start,end,latest)) if self.db else []
+        combined = sorted(extra+rows[first:limit],key=lambda r:r[0],reverse=latest)
+        return resolve_prices(combined,alternatives if alternatives is not None else {})
 
     def holding(self, row, code, day):
         pid = row['position_id']

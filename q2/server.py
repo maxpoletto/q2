@@ -109,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
                 if 'self' in request:
                     raise ValueError
                 return self.json_response(self.server.market.query(request.pop('action'),**request))
-            if request.get('action') not in ('account','link','unlink','rates'):
+            if request.get('action') not in ('account','link','unlink','rates','price','watch'):
                 raise ValueError
             if request['action'] == 'rates':
                 if 'day' in request:
@@ -159,7 +159,7 @@ class RegisterServer(ThreadingHTTPServer):
         self.market = getattr(data, 'market', None)
         self.lock = Lock()
         settings = (data or {}).get('settings',{})
-        self.file = path.resolve() if path and settings.get('version') == 2 else None
+        self.file = path.resolve() if path and settings.get('version',0) >= 2 else None
         self.identity = self.file.stat() if self.file else None
         self.uuid = settings.get('uuid')
         token = secrets.token_urlsafe(32)

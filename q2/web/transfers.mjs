@@ -53,7 +53,7 @@ export function transferEditor(model,data,edit) {
     const save = $('confirm-transfer');
     const message = $('transfer-message');
     const lookup = $('lookup-rate');
-    const editable = data.settings?.version === 2;
+    const editable = data.settings?.version >= 2;
     let source, refresh, busy = false;
     const destination = () => model.accounts.get(account.value);
 

@@ -73,7 +73,8 @@ def save(path, uuid, revision, action, values):
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA synchronous=FULL')
         db.execute('BEGIN IMMEDIATE')
-        if native.check_schema(db) != 2 or db.execute('SELECT file_uuid FROM file_info').fetchone()[0] != uuid:
+        version = native.check_schema(db)
+        if version < 2 or db.execute('SELECT file_uuid FROM file_info').fetchone()[0] != uuid:
             raise BackupError('File changed')
         if db.execute('SELECT revision FROM edit_state').fetchone()[0] != revision:
             raise Conflict(native.settings(db))
@@ -83,6 +84,9 @@ def save(path, uuid, revision, action, values):
             transfer(db,action,values)
         elif action == 'rates':
             db.executemany('INSERT OR REPLACE INTO ecb_rates VALUES(?,?,?,?)',values)
+        elif version == 3 and action in ('price','watch'):
+            from . import history
+            history.edit(db,action,values)
         else:
             raise ValueError('Unknown operation')
         db.execute('UPDATE edit_state SET revision=revision+1')

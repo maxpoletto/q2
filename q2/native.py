@@ -13,13 +13,14 @@ from uuid import uuid4
 from .quicken import BackupError
 
 APPLICATION_ID = int.from_bytes(b'Q2DB', 'big')
-VERSION = 2
+VERSION = 3
 SCHEMA = Path(__file__).with_suffix('.sql').read_text('utf-8')
 EXTENSION = Path(__file__).with_name('edits.sql').read_text('utf-8')
+HISTORY = Path(__file__).with_name('history.sql').read_text('utf-8')
 
 
 def schema(version):
-    return SCHEMA if version == 1 else SCHEMA + '\n' + EXTENSION
+    return '\n'.join((SCHEMA, EXTENSION, HISTORY)[:version])
 
 
 def _schema(db):
@@ -38,11 +39,11 @@ def check_schema(db):
     if db.execute('PRAGMA application_id').fetchone()[0] != APPLICATION_ID:
         raise BackupError('Expected a native Q2 file')
     version = db.execute('PRAGMA user_version').fetchone()[0]
-    if version not in (1,2):
+    if version not in (1,2,3):
         raise BackupError('Unsupported Q2 file version')
     if _schema(db) != _expected_schema(version) or not db.execute('SELECT id FROM file_info').fetchone():
         raise BackupError('Invalid Q2 schema or missing metadata')
-    if version == 2 and not db.execute('SELECT id FROM edit_state').fetchone():
+    if version >= 2 and not db.execute('SELECT id FROM edit_state').fetchone():
         raise BackupError('Missing edit revision')
     return version
 
@@ -51,7 +52,7 @@ def settings(db):
     version = db.execute('PRAGMA user_version').fetchone()[0]
     result = dict(version=version, uuid=db.execute('SELECT file_uuid FROM file_info').fetchone()[0],
                   revision=0, groups=[], accounts={}, links=[], rates=[])
-    if version == 2:
+    if version >= 2:
         from .fixed import display
         result['revision'] = db.execute('SELECT revision FROM edit_state').fetchone()[0]
         result['groups'] = [name for name, in db.execute('SELECT name FROM account_groups ORDER BY name')]
@@ -90,7 +91,7 @@ def validate(db):
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise BackupError('Broken Q2 foreign key')
     check_links(db)
-    if version == 2 and db.execute("""
+    if version >= 2 and db.execute("""
         SELECT 1 FROM (
             SELECT entry_id FROM transfers UNION ALL SELECT other_entry_id FROM transfers
             UNION ALL SELECT entry_id FROM manual_transfers
@@ -98,7 +99,7 @@ def validate(db):
         ) GROUP BY entry_id HAVING count(*) > 1
     """).fetchone():
         raise BackupError('Transfer leg used more than once')
-    if version == 2:
+    if version >= 2:
         for pair in db.execute('SELECT entry_id,other_entry_id FROM manual_transfers'):
             if not compatible_pair(db,pair):
                 raise BackupError('Incompatible manual transfer')
@@ -177,7 +178,8 @@ def _compare_tables(source, copy):
     """Compare every table in stable row order without loading it into memory."""
     for name, sql in _expected_schema(source.execute('PRAGMA user_version').fetchone()[0]).items():
         if sql.startswith('CREATE TABLE '):
-            query = f'SELECT * FROM "{name}" ORDER BY rowid'
+            order = 'series_id,day' if name == 'market_points' else 'rowid'
+            query = f'SELECT * FROM "{name}" ORDER BY {order}'
             if any(a != b for a, b in zip_longest(source.execute(query), copy.execute(query))):
                 raise BackupError(f'Backup verification failed for {name}')
 
@@ -190,13 +192,15 @@ def backup(source, destination):
 
 
 def upgrade(source, destination):
-    """Publish a verified version 2 copy and keep the original file intact."""
+    """Publish a verified current copy and keep the original file intact."""
     with open_file(source) as original, publication(destination, compare_to=original) as temp:
-        if original.execute('PRAGMA user_version').fetchone()[0] != 1:
-            raise BackupError('Upgrade requires a version 1 Q2 file')
+        version = original.execute('PRAGMA user_version').fetchone()[0]
+        if version == VERSION:
+            raise BackupError('Already at the latest Q2 version')
         with closing(sqlite3.connect(temp)) as target:
             _copy_pages(original, target)
-            target.executescript('BEGIN;\n' + EXTENSION + '\nPRAGMA user_version=2; COMMIT;')
+            changes = schema(VERSION).removeprefix(schema(version))
+            target.executescript('BEGIN;\n' + changes + f'\nPRAGMA user_version={VERSION}; COMMIT;')
 
 
 def import_file(source, destination, references=None):

@@ -1,6 +1,6 @@
 # Native Q2 file
 
-A standalone SQLite database has application ID `Q2DB`, user version 1 or 2 and a
+A standalone SQLite database has application ID `Q2DB`, user version 1, 2 or 3 and a
 single immutable metadata row. The UUID scopes native integer keys. Opening
 checks the schema, SQLite integrity and foreign keys before exposing data.
 SQLite 3.46.1 can skip CHECK constraint violations on read-only files.
@@ -55,7 +55,7 @@ Both commands copy a validated standalone file with SQLite's online
 backup API. A pending journal, WAL or shared memory sidecar prevents use.
 After closing the destination, Q2 reopens the temporary copy read-only,
 validates it and compares every logical row with its source in rowid
-order. This includes metadata, import history, all prices, evidence and
+order or composite primary key order for tables without rowids. This includes metadata, import history, all prices, evidence and
 findings. Comparison streams the two results together. It permits SQLite
 header changes and requires identical table contents. Only a verified file
 is linked into place. Restore preserves the original UUID and all IDs.
@@ -65,11 +65,11 @@ is linked into place. Restore preserves the original UUID and all IDs.
 `edits.sql` extends the original schema with a revision counter, account
 groups and overrides, manual transfer pairs and dated ECB rates. The
 imported ledger and evidence tables retain their definitions. The upgrade
-command works on an independent copy and compares every version 1 table
+command works on an independent copy and compares every original table
 before publishing. Native readers and backups use SQLite read transactions
 and file locking so they see a consistent revision.
 
-Edits use a short immediate transaction on an existing v2 file, with
+Edits use a short immediate transaction on an existing v2 or v3 file, with
 schema, file UUID and revision checks under lock. Each successful edit
 increments the revision. Display overrides reference account IDs.
 Manual links pair two existing unpaired entries from distinct accounts
@@ -79,3 +79,14 @@ references remain intact and only manual links may be undone. The
 from the imported rows so they can be reset without reconstructing history.
 Validation checks manual pairs on open using the same account, sign,
 currency and register membership rules as an edit.
+
+## Version 3
+
+`history.sql` adds series metadata and integer-day observations keyed by
+series and proleptic Gregorian ordinal in a `WITHOUT ROWID` table. Each
+positive coefficient has a scale of 0–18. Update and delete triggers retain
+the previous value, source series and replacement time. Manual overrides
+are date specific. Prices from the import remain intact. Additional watch
+symbols receive security IDs without any source record, position or cash
+movement. The market service rechecks the file identity, schema and UUID
+in a fresh SQLite transaction for each request.

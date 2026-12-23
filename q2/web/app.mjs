@@ -136,7 +136,7 @@ function register(model, data, save) {
     };
     async function edit(action, fields) {
         data.settings = await save(action,fields,data.settings?.revision ?? 0);
-        if (action === 'rates') sidebar.refreshRates();
+        if (action === 'rates' || action === 'price') await sidebar.refreshRates();
         if (action === 'link' || action === 'unlink') applyLinks(model,data);
         if (action === 'account') {
             const scroll = table.wrapper.scrollTop;
@@ -149,13 +149,13 @@ function register(model, data, save) {
             table.draw();
         }
     }
-    document.querySelector('.readonly').hidden = data.settings?.version === 2;
+    document.querySelector('.readonly').hidden = data.settings?.version >= 2;
     const queryMarket = (action, fields) => save(action, fields, undefined, '/market');
     const sidebar = accountList(model, data, filters, refresh, edit, queryMarket);
     const transfer = transferEditor(model,data,edit);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
     const review = reconciliation(data, model, show);
-    marketView(model, queryMarket, sidebar, review);
+    marketView(model, queryMarket, sidebar, review, data.settings?.version >= 3 ? edit : null);
 }
 
 try {

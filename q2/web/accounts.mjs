@@ -81,7 +81,7 @@ function accountEditor(model, data, filters, edit) {
     const custom = $('new-group');
     const message = $('account-message');
     const form = dialog.querySelector('form');
-    const editable = data.settings?.version === 2;
+    const editable = data.settings?.version >= 2;
     const close = dialog.querySelector('.panel-header button');
     close.onclick = $('cancel-account').onclick = () => dialog.close();
     name.disabled = group.disabled = $('save-account').hidden = $('defaults').hidden = !editable;

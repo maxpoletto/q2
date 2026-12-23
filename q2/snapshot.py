@@ -176,4 +176,7 @@ def load(path, references=None):
         if kind == 'native':
             data['settings'] = native.settings(db)
             data.market.rates = data['settings']['rates']
+            if data['settings']['version'] >= 3:
+                file = Path(path).resolve()
+                data.market.store = file,file.stat(),data['settings']['uuid']
         return data

@@ -229,6 +229,26 @@
         <div id="quote-rows"></div>
       </details>
       <p id="market-error" role="status"></p>
+      <details id="manual" hidden>
+        <summary>Manual price</summary>
+        <form class="market-fields" autocomplete="off">
+          <label>Date<input id="price-day" type="date" required></label>
+          <label id="price-label">Unit price<input id="price" inputmode="decimal" required></label>
+          <button class="primary">Save price</button>
+          <button id="undo-price" class="outline" type="button" hidden>Remove override</button>
+        </form>
+        <p class="muted">A manual price overrides other sources on this date only.</p>
+      </details>
+      <details id="watch" hidden>
+        <summary>Track another security</summary>
+        <form class="market-fields" autocomplete="off">
+          <label>Name<input id="watch-name" required maxlength="160"></label>
+          <label>Ticker<input id="watch-ticker" required maxlength="40"></label>
+          <label>Currency<input id="watch-currency" required maxlength="3" placeholder="USD"></label>
+          <button class="primary">Add security</button>
+        </form>
+      </details>
+      <p id="market-edit-message" role="status"></p>
     </section>
   </dialog>
   <dialog id="valuation" class="settings wide" aria-labelledby="value-title">

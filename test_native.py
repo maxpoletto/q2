@@ -45,7 +45,7 @@ class NativeTests(unittest.TestCase):
         native.create(self.path)
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute('PRAGMA application_id').fetchone()[0],native.APPLICATION_ID)
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],3)
             info = db.execute('SELECT file_uuid,money_scale,unit_scale FROM file_info').fetchone()
             self.assertEqual(info[1:], (8, 8))
             with self.assertRaises(sqlite3.IntegrityError):
@@ -61,7 +61,7 @@ class NativeTests(unittest.TestCase):
     def test_foreign_database_or_version_is_refused(self):
         with closing(sqlite3.connect(self.path)) as db:
             db.execute('CREATE TABLE foreign_data(v)')
-        for version in [0,3,2,1]:
+        for version in [0,4,3,2,1]:
             with closing(sqlite3.connect(self.path)) as db:
                 if version:
                     db.execute(f'PRAGMA application_id={native.APPLICATION_ID}')
@@ -94,12 +94,12 @@ class NativeTests(unittest.TestCase):
         backup = self.root / 'backup.q2'
         native.backup(self.path, backup)
         self.assertEqual(load(backup), legacy)
-        upgraded = self.root / 'v2.q2'
+        upgraded = self.root / 'v3.q2'
         with redirect_stdout(StringIO()):
             self.assertEqual(main(['upgrade',str(self.path),str(upgraded)]),0)
         current = load(upgraded)
-        self.assertEqual(current['settings']['version'], 2)
-        legacy['settings']['version'] = 2
+        self.assertEqual(current['settings']['version'], 3)
+        legacy['settings']['version'] = 3
         self.assertEqual(legacy,current)
         self.assertEqual(before,self.path.read_bytes())
         with self.assertRaises(FileExistsError):
@@ -337,7 +337,8 @@ class NativeTests(unittest.TestCase):
 
         def contents(path):
             with native.open_file(path) as db:
-                return {name: [tuple(row) for row in db.execute(f'SELECT * FROM {name} ORDER BY rowid')]
+                return {name: [tuple(row) for row in db.execute(
+                            f'SELECT * FROM {name} ORDER BY ' + ('1,2' if name=='market_points' else 'rowid'))]
                         for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
 
         tables = contents(self.path)

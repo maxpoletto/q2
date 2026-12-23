@@ -44,7 +44,7 @@ original private link or run `q2` again.
 
 ## Create a Q2 file
 
-New files use version 2. Version 1 remains readable. To make a version 2
+New files use version 3. Versions 1 and 2 remain readable. To make a version 3
 copy, choose a new destination and open the result.
 
 ```sh
@@ -125,13 +125,18 @@ outside Q2's scope, so retain it too.
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
   Totals follow the selected balance mode.
+- In version 3, open **Market data** and choose **Track another security**
+  to add a local ticker without creating an account or buying shares.
+  **Manual price** saves a positive close in the listing currency for one
+  date. The observation list also shows the original price. Choose that
+  date and **Remove override** to use the underlying quote again.
 - To get new rates, open the sidebar cog and click **Refresh ECB rates**.
   Q2 downloads the complete [ECB reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
   The latest publication may predate today. The sidebar gives the oldest
-  rate date used. Check individual dates in the breakdown. Version 2
+  rate date used. Check individual dates in the breakdown. Version 2 and 3
   files save the rates for offline use and backups.
   Other sources keep them for the current server session.
-- In a version 2 Q2 file, select an account and use the cog beside its
+- In a version 2 or 3 Q2 file, select an account and use the cog beside its
   title. Rename it or choose a different group, including **New group…**.
   Save applies to this file and its future backups. Empty groups disappear
   from the sidebar but remain available in the picker. **Use defaults**
@@ -157,10 +162,10 @@ outside Q2's scope, so retain it too.
   the destination account's currency using the source transaction's
   entered date. Widen the 5% tolerance or show all opposing amounts.
   If that day's rate is missing, **Look up ECB rate** checks the public
-  history. Version 2 files save the day's rates for reuse. Without an
+  history. Version 2 and 3 files save the day's rates for reuse. Without an
   exact-date quote, including on weekends and holidays, Q2 shows all
   opposing amounts in the date range and disables the FX tolerance.
-  In a version 2 file, select the matching entry and confirm **Link transfer**.
+  In a version 2 or 3 file, select the matching entry and confirm **Link transfer**.
   **Unlink transfer** reverses a manual link. Both actions preserve the
   original amounts, splits and Quicken references.
 - Scroll through all matching transactions with the wheel, trackpad or

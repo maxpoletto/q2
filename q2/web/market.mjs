@@ -47,7 +47,7 @@ function plot(points, label) {
     });
 }
 
-function quoteTable(points) {
+function quoteTable(points,alternatives) {
     const list = $('quote-rows');
     list.replaceChildren();
     let index = points.length;
@@ -57,7 +57,9 @@ function quoteTable(points) {
         for (;index>end;) {
             const [date,text,source] = points[--index];
             const row = element('div');
-            row.append(element('span',date),element('span',text || '—'),element('span',source));
+            const others = alternatives?.[date]?.filter(([v,s]) => v!==text || s!==source) || [];
+            const notes = others.map(([v,s])=>s+' '+v);
+            row.append(element('span',date),element('span',text || '—'),element('span',[source,...notes].join(' · ')));
             list.append(row);
         }
         if (index) list.append(more);
@@ -67,17 +69,28 @@ function quoteTable(points) {
     list.scrollTop = 0;
 }
 
-function charts(query) {
+function charts(query,edit,today) {
     const dialog = $('market'), kind = $('market-kind'), instrument = $('instrument');
     const base = $('fx-base'), target = $('fx-target');
     const from = $('market-from'), to = $('market-to');
-    let chart, securities, current = 0;
+    let chart, securities, current = 0, manual = new Map();
+    const priceDay = $('price-day'), undo = $('undo-price');
+    priceDay.max = today;
+    priceDay.onchange = () => {
+        undo.hidden = !manual.has(priceDay.value);
+        $('price').value = manual.get(priceDay.value) || '';
+    };
     async function refresh() {
         const request = ++current;
         const fx = kind.value === 'fx';
         const security = securities[instrument.value];
         $('symbol-field').hidden = fx;
         $('pair').hidden = !fx;
+        $('manual').hidden = !edit || fx || !security?.currency;
+        $('watch').hidden = !edit || fx && Boolean(instrument.length);
+        $('market-edit-message').textContent = '';
+        manual.clear();
+        undo.hidden = true;
         $('market-last').textContent = $('market-note').textContent = $('market-error').textContent = '';
         $('quotes').hidden = $('plot').hidden = true;
         chart?.destroy();
@@ -96,9 +109,11 @@ function charts(query) {
         const unit = fx ? base.value : security.ticker || security.name || 'unit';
         const code = fx ? target.value : security.currency || '(unknown currency)';
         try {
-            const {points} = await query(kind.value,fields);
+            const {points,alternatives} = await query(kind.value,fields);
             if (request !== current) return;
             const last = points.at(-1);
+            manual = new Map(points.filter(r=>r[2]==='Manual').map(([d,v])=>[d,v]));
+            priceDay.onchange();
             const label = '1 '+unit+' in '+code;
             const note = !fx && security.ambiguous ? ' · Shared ticker, check the listing' : '';
             $('market-last').textContent = !last ? 'No observations' :
@@ -108,7 +123,7 @@ function charts(query) {
             $('quotes').hidden = false;
             $('quote-count').textContent = points.length+' observation'+(points.length===1?'':'s')+
                 ' · '+points[0][0]+' – '+last[0];
-            quoteTable(points);
+            quoteTable(points,alternatives);
             await import('./chart.umd.js');
             if (request !== current) return;
             $('plot').hidden = false;
@@ -129,7 +144,7 @@ function charts(query) {
         [base.value,target.value] = [target.value,base.value];
         refresh();
     };
-    return async id => {
+    async function open(id) {
         try {
             const catalog = await query('catalog');
             securities = catalog.securities;
@@ -143,17 +158,50 @@ function charts(query) {
                 catalog.currencies.find(c=>c!==base.value) || '';
             kind.value = symbols.length ? 'prices' : 'fx';
             $('quotes').open = false;
-            dialog.showModal();
+            if (!dialog.open) dialog.showModal();
+            priceDay.value = today;
+            $('manual').open = $('watch').open = false;
             reset();
         } catch {
             $('market-error').textContent = 'Could not load the market catalog.';
-            dialog.showModal();
+            if (!dialog.open) dialog.showModal();
         }
+    }
+    async function submit(action,fields) {
+        const section = dialog.querySelector('section');
+        section.inert = true;
+        try {
+            await edit(action,fields);
+            if (action==='watch') {
+                const catalog = await query('catalog');
+                const added = Object.keys(catalog.securities).find(k=>!securities[k]);
+                $('watch').querySelector('form').reset();
+                if (dialog.open) await open(added);
+            } else if (dialog.open) reset();
+        } catch (error) {
+            $('market-edit-message').textContent = error.message;
+        } finally {
+            section.inert = false;
+        }
+    }
+    function save(price) {
+        return submit('price',{security:instrument.value,day:priceDay.value,price});
+    }
+    undo.onclick = () => save(null);
+    $('manual').querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        save($('price').value.trim());
     };
+    $('watch').querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        submit('watch',{name:$('watch-name').value,ticker:$('watch-ticker').value,
+            currency:$('watch-currency').value.toUpperCase()});
+    };
+    return open;
 }
 
-export function marketView(model, query, sidebar, review) {
-    const open = charts(query);
+export function marketView(model, query, sidebar, review, edit) {
+    const open = charts(query,edit,sidebar.day);
     $('markets').onclick = () => open();
     const dialog = $('valuation'), day = $('value-date'), lines = $('value-lines');
     let account, request = 0;
