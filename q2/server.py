@@ -33,6 +33,8 @@ ASSETS = {
     "/sortable-table.js": ("sortable-table.js", "text/javascript"),
     "/app.mjs": ("app.mjs", "text/javascript"),
     "/accounts.mjs": ("accounts.mjs", "text/javascript"),
+    "/account-history.mjs": ("account-history.mjs", "text/javascript"),
+    "/plot.mjs": ("plot.mjs", "text/javascript"),
     "/money.mjs": ("money.mjs", "text/javascript"),
     "/market.mjs": ("market.mjs", "text/javascript"),
     "/chart.umd.js": ("chart.umd.js", "text/javascript"),
@@ -144,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(409)
         except (ValueError, KeyError, RecursionError):
             return self.send_error(400)
+        except ConnectionError:
+            # A new chart range can cancel a response already in flight.
+            return
         except (OSError, BackupError, sqlite3.Error):
             return self.send_error(503)
         self.json_response(settings)

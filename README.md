@@ -109,6 +109,18 @@ outside Q2's scope, so retain it too.
   A price or FX rate over seven days old marks the value **Stale**.
   Incomplete accounts are excluded from totals. Check prices and units
   against a statement before using these estimates.
+- Select an account and click **History** beside **Balance** for its
+  daily value from the first dated transaction through today. Deposits
+  and withdrawals affect this chart. Use **1Y**, **5Y**, **All** or
+  enter dates. The chart starts in the account currency. Choose any
+  currency used by an account in the file to convert each day's value
+  at the latest rate available that day. The tab remembers your choice.
+  The chart uses local history. **Carried forward** means a price or
+  rate came from an earlier day. **Stale** means over seven days old.
+  Missing data leaves gaps. Click a date, including a gap, to inspect
+  the balance and its sources. You can also enter a date and click
+  **View balance**, or focus the graph and use ←, → and Enter.
+  Press Escape to return.
 - **Market data** charts a single share or fund unit, including securities
   you no longer own. Check the name and currency for shared tickers.
   Identical labels include the price coverage dates, then the Q2 security

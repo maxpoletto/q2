@@ -1,3 +1,5 @@
+import {lineChart} from './plot.mjs';
+import {accountHistory} from './account-history.mjs';
 import {amountText, catalogLabels, securityParts} from './model.mjs';
 import {rounded, places} from './money.mjs';
 
@@ -13,37 +15,11 @@ const money = (pair,code) => pair ? amountText(rounded(pair.map(BigInt),places(c
 function plot(points, label) {
     // Binary floating point is confined to canvas coordinates.
     const data = points.map(([day,value]) => ({x:Date.parse(day),y:value === null ? null : Number(value)}));
-    const format = new Intl.DateTimeFormat('en',{month:'short',year:'2-digit',timeZone:'UTC',
-        ...(data.at(-1).x-data[0].x < 86400000*90 ? {day:'numeric'} : {})});
-    $('series').setAttribute('aria-label',label);
-    return new Chart($('series'), {
-        type:'line',
-        data:{datasets:[{label,data,borderColor:'#096859',borderWidth:1.8,
-            pointRadius:data.length > 120 ? 0 : 2,pointBackgroundColor:'#096859',
-            backgroundColor:'rgba(9,104,89,.07)',fill:true}]},
-        options:{
-            animation:false, maintainAspectRatio:false, parsing:false, normalized:true,
-            interaction:{mode:'nearest',axis:'x',intersect:false},
-            scales:{
-                x:{type:'linear',grid:{display:false},bounds:'data',
-                    afterBuildTicks(axis) {
-                        const n = Math.min(7,data.length);
-                        axis.ticks = Array.from({length:n},(_,i)=>({
-                            value:data[Math.round(i*(data.length-1)/Math.max(1,n-1))].x,
-                        }));
-                    },
-                    ticks:{maxRotation:0,maxTicksLimit:7,
-                    callback:value => format.format(value)}},
-                y:{grid:{color:'#e8edeb'},ticks:{maxTicksLimit:6}},
-            },
-            plugins:{
-                legend:{display:false},
-                tooltip:{callbacks:{
-                    title:items => points[items[0].dataIndex][0],
-                    label:item => points[item.dataIndex][1]+' · '+points[item.dataIndex][2],
-                }},
-            },
-        },
+    return lineChart($('series'),label,data,{
+        tooltip:{callbacks:{
+            title:items => points[items[0].dataIndex][0],
+            label:item => points[item.dataIndex][1]+' · '+points[item.dataIndex][2],
+        }},
     });
 }
 
@@ -355,6 +331,8 @@ export function marketView(model, query, sidebar, review, edit) {
             const total = element('article');
             total.append(element('strong',a.value ? money(a.value,code) : 'Incomplete'),
                 element('p','Cash '+amountText(a.cash)+' '+code+' · Priced holdings '+money(a.holdings,code)));
+            const report = timeline.conversion(account,day.value);
+            if (report) total.append(element('p',report));
             if (a.issues.length) total.append(element('p',a.issues.join(' · '),'issue'));
             const movements = pid => {
                 dialog.close();
@@ -386,12 +364,17 @@ export function marketView(model, query, sidebar, review, edit) {
     }
     dialog.querySelector('button').onclick = () => dialog.close();
     day.onchange = show;
-    $('market').addEventListener('close',()=>{ if (dialog.open) show(); });
-    sidebar.onInspect(id => {
+    $('market').addEventListener('close',async ()=>{
+        await timeline.refreshIfOpen();
+        if (dialog.open) show();
+    });
+    function inspect(id, cutoff=sidebar.day) {
         account = id;
         $('value-title').textContent = model.accounts.get(id).name || 'Balance';
-        day.value = sidebar.day;
+        day.value = cutoff;
         dialog.showModal();
         show();
-    });
+    }
+    sidebar.onInspect(inspect);
+    const timeline = accountHistory(model,query,sidebar,inspect);
 }

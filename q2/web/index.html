@@ -36,9 +36,12 @@
           <div class="account-title">
             <h1 id="title">Register</h1>
             <button class="cog" id="account-settings" aria-label="Account settings" title="Account settings" hidden>⚙</button>
-            <button id="view-balance" hidden>Balance</button>
           </div>
-          <div id="summary" aria-live="polite"></div>
+          <div class="register-info">
+            <div id="summary" aria-live="polite"></div>
+            <button id="view-balance" hidden>Balance</button>
+            <button id="view-history" hidden>History</button>
+          </div>
         </div>
         <span class="readonly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Read-only</span>
         <button id="markets" class="outline" aria-label="Market data" title="Market data">
@@ -286,6 +289,42 @@
         <div id="coverage"></div>
         <p id="update-status" role="status"></p>
       </details>
+    </section>
+  </dialog>
+  <dialog id="account-history" class="settings wide" aria-labelledby="history-title">
+    <div class="panel-header">
+      <h2 id="history-title">Account history</h2><button aria-label="Close account history">×</button>
+    </div>
+    <section>
+      <div class="history-fields">
+        <div id="history-range" role="group" aria-label="History range">
+          <button data-years="1">1Y</button>
+          <button data-years="5">5Y</button>
+          <button data-years="0">All</button>
+        </div>
+        <label>From<input id="history-start" type="date"></label>
+        <label>Through<input id="history-end" type="date"></label>
+        <label>Currency<select id="history-currency"></select></label>
+      </div>
+      <p role="status" id="history-status"></p>
+      <div id="history-reading" hidden>
+        <div class="history-day">
+          <strong id="history-value" aria-live="polite"></strong>
+          <input id="history-day" aria-label="Selected day" type="date">
+          <button class="action" id="history-inspect">View balance</button>
+        </div>
+        <p id="history-notes" class="muted"></p>
+      </div>
+      <div id="history-plot" hidden>
+        <canvas id="account-series" tabindex="0" role="img" aria-describedby="history-guide"></canvas>
+        <span id="history-marker" aria-hidden="true"><i></i></span>
+      </div>
+      <div id="history-key" hidden>
+        <span>Current</span><span>Carried forward</span><span>Stale</span>
+        <span id="history-gaps"></span>
+      </div>
+      <p class="muted" id="history-guide">Daily value includes deposits and withdrawals.
+        Click a date to see its balance, or use ← and → on the chart and press Enter.</p>
     </section>
   </dialog>
   <dialog id="valuation" class="settings wide" aria-labelledby="value-title">

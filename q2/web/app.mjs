@@ -31,9 +31,9 @@ async function fetchSnapshot() {
         // A private launch link still works when the browser blocks storage.
     }
     if (!response.ok) throw new Error('Snapshot unavailable');
-    async function save(action, fields, revision, path='/settings') {
+    async function save(action, fields, revision, path='/settings', signal) {
         const result = await fetch(path, {
-            method:'POST', redirect:'error', cache:'no-store',
+            method:'POST', redirect:'error', cache:'no-store', signal,
             headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
             body:JSON.stringify({action, revision, ...fields}),
         });
@@ -150,7 +150,7 @@ async function register(model, data, save) {
         }
     }
     document.querySelector('.readonly').hidden = data.settings?.version >= 2;
-    const queryMarket = (action, fields) => save(action, fields, undefined, '/market');
+    const queryMarket = (action, fields, signal) => save(action, fields, undefined, '/market', signal);
     const sidebar = await accountList(model, data, filters, refresh, edit, queryMarket);
     const transfer = transferEditor(model,data,edit,queryMarket);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});

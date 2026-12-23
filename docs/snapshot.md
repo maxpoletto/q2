@@ -78,6 +78,16 @@ server. An incomplete account has no amount to include in the subtotal.
 The totals picker uses account currencies across the file. Other currencies
 in the quote history remain available as intermediates for cross rates.
 An unavailable saved currency defaults to **By currency**.
+
+The **History** dialog requests a [daily series](market.md#account-history)
+for the selected account independently of register filters. Its reporting
+currency uses a separate tab preference. A range or currency change
+aborts the previous request. The browser rounds exact ratios for the
+readout and uses floating point only for chart coordinates. The shared
+Chart.js axis uses UTC calendar dates. Selecting a day by its horizontal
+position also works inside a gap. The balance dialog looks up native
+contributions for that date and shows the chart conversion when available.
+
 The account settings dialog updates display names and groups by stable ID.
 The browser refreshes the search index and register sort keys after Save
 without refetching the ledger. Restoring defaults removes the overrides.

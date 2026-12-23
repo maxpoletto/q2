@@ -10,12 +10,12 @@ const types = {
     LIABILITY: 'Liabilities', MORTGAGE: 'Mortgages',
 };
 
-function preference(key, fallback) {
+export function preference(key, fallback) {
     try { return JSON.parse(sessionStorage.getItem(key)) ?? fallback; }
     catch { return fallback; }
 }
 
-function remember(key, value) {
+export function remember(key, value) {
     try { sessionStorage.setItem(key, JSON.stringify(value)); }
     catch { /* Preferences are optional when storage is disabled. */ }
 }
@@ -224,6 +224,7 @@ export async function accountList(model, data, filters, refresh, edit, query) {
         filters.account = account?.id;
         $('account-settings').hidden = !account;
         $('view-balance').hidden = !account;
+        $('view-history').hidden = !account;
         $('title').textContent = account?.name || 'Register';
         $('all').setAttribute('aria-pressed', String(!account));
         for (const button of $('groups').querySelectorAll('button[data-id]')) {
@@ -344,7 +345,7 @@ export async function accountList(model, data, filters, refresh, edit, query) {
     $('closed').onchange = $('inactive').onchange = render;
     await updateValues(true);
     return {
-        toggle, reveal, render,
+        toggle, reveal, render, currencies,
         get day() { return day; },
         onInspect(fn) { inspect = fn; },
         refreshRates(rows=history) {

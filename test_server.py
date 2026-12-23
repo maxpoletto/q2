@@ -85,6 +85,15 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(query(dict(daily,account='missing'),**self.auth)[0].status,400)
         self.assertEqual(json.loads(query(daily,**self.auth)[1])['points'][0]['value'],['15','1'])
 
+    def test_cancelled_market_response_does_not_attempt_a_second_response(self):
+        from http.client import RemoteDisconnected
+        from test_reconcile import read
+        self.start(server.RegisterServer(read()))
+        with patch.object(server.Handler,'json_response',side_effect=BrokenPipeError), \
+             self.assertRaises(RemoteDisconnected):
+            self.request('/market','POST',json.dumps(dict(action='history',account='2',end='2001-01-01')),
+                         Origin=self.origin,**self.auth,**{'Content-Type':'application/json'})
+
     def test_market_status_control(self):
         self.assertEqual(self.request('/market','POST','{}',Origin=self.origin,**self.auth,
                                       **{'Content-Type':'application/json'})[0].status,403)

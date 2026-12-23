@@ -68,7 +68,7 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank', 'edits','market','cached'):
+if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
     import signal
     signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
@@ -77,6 +77,12 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached'):
             native.create(path)
         else:
             src = Path(folder) / 'sample.quickenbackup'
+            if sys.argv[1] == 'history':
+                from test_market import BASIC, WEEKEND
+                changes += BASIC + WEEKEND + """
+                UPDATE ZFOREXQUOTE SET ZQUOTEDATE=86400 WHERE Z_PK=1;
+                INSERT INTO ZFOREXQUOTE VALUES(3,'EUR','USD',950400,2,0,0);
+                """
             if sys.argv[1] == 'market':
                 from test_market import BASIC
                 changes += BASIC + """
@@ -187,7 +193,120 @@ async function run(browser, mode) {
         const key = value => page.keyboard.press(value);
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
-        if (mode === 'market') {
+        if (mode === 'history') {
+            const open = page.locator('#view-history'), dialog = page.locator('#account-history');
+            const currency = page.locator('#history-currency'), day = page.locator('#history-day');
+            const from = page.locator('#history-start'), end = page.locator('#history-end');
+            const canvas = page.locator('#account-series');
+            const shown = text => page.locator('#history-value').getByText(text).waitFor();
+            const count = () => canvas.evaluate(el=>Chart.getChart(el)?.data.datasets[0].data.length);
+            assert.equal(await open.isVisible(),false);
+            await page.locator('#groups [data-id="3"] span').first().click();
+            const calls = [];
+            page.on('request', req => {
+                if (req.url().endsWith('/market')) calls.push(req.postDataJSON());
+            });
+            await open.focus();
+            const opened = Date.now();
+            await key('Enter');
+            await canvas.waitFor();
+            assert.ok(await count()>9000);
+            console.log('Daily account history',await count(),'days in',Date.now()-opened,'ms');
+            assert.equal(calls.length,1);
+            assert.equal(calls[0].action,'history');
+            assert.equal(await currency.inputValue(),'USD');
+            assert.deepEqual(await currency.locator('option').allTextContents(),['EUR','GBP','USD']);
+            assert.equal(await from.inputValue(),'2001-01-01');
+            assert.ok(await button('All').evaluate(el=>el.scrollHeight<=el.clientHeight));
+            await shown(/345.67 USD/);
+            assert.match(await dialog.innerText(),/Stale/);
+            await end.fill('2001-01-12');
+            await page.waitForFunction(()=>Chart.getChart('account-series')?.data.datasets[0].data.length===12);
+            await currency.selectOption('EUR');
+            await shown(/172.83 EUR/);
+            assert.equal(await canvas.evaluate(el=>Chart.getChart(el).data.datasets[0].data[0].y),null);
+            await day.fill('2001-01-07');
+            await shown(/288.76 EUR/);
+            assert.match(await page.locator('#history-notes').innerText(),/2001-01-05.*2001-01-02/);
+            await canvas.focus();
+            await key('ArrowLeft');
+            assert.equal(await day.inputValue(),'2001-01-06');
+            await key('Enter');
+            await page.locator('#valuation').getByText(/Adjusted for split/).waitFor();
+            assert.match(await page.locator('#value-lines').innerText(),/288.76 EUR.*0.8 EUR.*2001-01-02/);
+            assert.equal(await page.locator('#value-date').inputValue(),'2001-01-06');
+            await page.locator('#value-date').fill('2001-01-12');
+            await page.locator('#valuation').getByText(/172.83 EUR.*0.5 EUR/).waitFor();
+            await key('Escape');
+            assert.equal(await page.evaluate(()=>document.activeElement.id),'account-series');
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS+'/history-split.png'});
+            const xy = await canvas.evaluate(el=>{
+                const {scales,chartArea}=Chart.getChart(el);
+                return {x:scales.x.getPixelForValue(Date.parse('2001-01-04')),y:chartArea.top+20};
+            });
+            await canvas.click({position:xy});
+            await page.locator('#valuation').getByText(/360.95 USD/).waitFor();
+            assert.equal(await page.locator('#value-date').inputValue(),'2001-01-04');
+            await key('Escape');
+            const gap = await canvas.evaluate(el=>Chart.getChart(el).chartArea.left+2);
+            await canvas.click({position:{x:gap,y:xy.y}});
+            await page.locator('#valuation').getByText(/Missing FX.*EUR/).waitFor();
+            assert.equal(await page.locator('#value-date').inputValue(),'2001-01-01');
+            await key('Escape');
+            await from.fill('2001-01-12');
+            await shown(/172.83 EUR/);
+            assert.equal(await count(),1);
+            await from.fill('2001-01-14');
+            await dialog.getByText(/end date precedes/).waitFor();
+            await button('5Y').click();
+            await canvas.waitFor();
+            assert.ok([1827,1828].includes(await count()));
+            let release;
+            const blocked = new Promise(resolve=>{ release=resolve; });
+            await page.route('**/market',async route=>{await blocked; await route.continue();},{times:1});
+            const first = page.waitForRequest('**/market');
+            await button('1Y').click();
+            const pending = await first;
+            assert.match(pending.postDataJSON().start,/^\d{4}-\d\d-\d\d$/);
+            await button('All').click();
+            await canvas.waitFor();
+            release();
+            assert.ok(await count()>9000);
+            await button('1Y').click();
+            await canvas.waitFor();
+            assert.ok([366,367].includes(await count()));
+            await page.setViewportSize({width:375,height:710});
+            assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+            await page.waitForFunction(()=>Chart.getChart('account-series').width<375);
+            assert.ok(await canvas.evaluate(async el=>{
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+                const dot = document.querySelector('#history-marker i').getBoundingClientRect();
+                const point = Chart.getChart(el).getDatasetMeta(0).data.at(-1);
+                return Math.abs(dot.top+dot.height/2-el.getBoundingClientRect().top-point.y)<2;
+            }));
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS+'/history-small.png'});
+            await key('Escape');
+            assert.equal(await page.evaluate(()=>document.activeElement.id),'view-history');
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+            await open.click();
+            await shown(/172.83 EUR/);
+            assert.equal(await currency.inputValue(),'EUR');
+            await currency.selectOption('GBP');
+            await dialog.getByText(/Missing FX/).first().waitFor();
+            await button('View balance').click();
+            await page.locator('#valuation').getByText(/345.67 USD/).waitFor();
+            assert.match(await page.locator('#value-lines').innerText(),/Missing FX.*GBP/);
+            await key('Escape');
+            await key('Escape');
+            await page.locator('#show').click();
+            await page.locator('#inactive').check();
+            await page.locator('#groups [data-id="4"] span').first().click();
+            await open.click();
+            await dialog.getByText(/No dated activity/).waitFor();
+            assert.equal(await canvas.isVisible(),false);
+            assert.equal(await page.locator('#history-guide').isVisible(),false);
+            assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+        } else if (mode === 'market') {
             assert.equal(await page.locator('#balance-mode').count(),0);
             assert.match(await page.locator('#groups [data-id="3"] .balance').innerText(),/−0\.25/);
             assert.match(await page.locator('#grand').innerText(),/−0\.25 USD/);
@@ -766,7 +885,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }
