@@ -13,8 +13,13 @@ from uuid import uuid4
 from .quicken import BackupError
 
 APPLICATION_ID = int.from_bytes(b'Q2DB', 'big')
-VERSION = 1
+VERSION = 2
 SCHEMA = Path(__file__).with_suffix('.sql').read_text('utf-8')
+EXTENSION = Path(__file__).with_name('edits.sql').read_text('utf-8')
+
+
+def schema(version):
+    return SCHEMA if version == 1 else SCHEMA + '\n' + EXTENSION
 
 
 def _schema(db):
@@ -23,20 +28,44 @@ def _schema(db):
 
 
 @lru_cache
-def _expected_schema():
+def _expected_schema(version):
     with closing(sqlite3.connect(':memory:')) as db:
-        db.executescript(SCHEMA)
+        db.executescript(schema(version))
         return _schema(db)
+
+
+def check_schema(db):
+    if db.execute('PRAGMA application_id').fetchone()[0] != APPLICATION_ID:
+        raise BackupError('Expected a native Q2 file')
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    if version not in (1,2):
+        raise BackupError('Unsupported Q2 file version')
+    if _schema(db) != _expected_schema(version) or not db.execute('SELECT id FROM file_info').fetchone():
+        raise BackupError('Invalid Q2 schema or missing metadata')
+    if version == 2 and not db.execute('SELECT id FROM edit_state').fetchone():
+        raise BackupError('Missing edit revision')
+    return version
+
+
+def settings(db):
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    result = dict(version=version, uuid=db.execute('SELECT file_uuid FROM file_info').fetchone()[0],
+                  revision=0, groups=[], accounts={}, links=[], rates=[])
+    if version == 2:
+        from .fixed import display
+        result['revision'] = db.execute('SELECT revision FROM edit_state').fetchone()[0]
+        result['groups'] = [name for name, in db.execute('SELECT name FROM account_groups ORDER BY name')]
+        result['accounts'] = {str(key): dict(name=name, group=group) for key,name,group in
+                              db.execute('SELECT * FROM account_settings')}
+        result['links'] = [[str(a),str(b)] for a,b in db.execute('SELECT * FROM manual_transfers')]
+        result['rates'] = [[day,'EUR',code,display(rate,scale),'ECB'] for day,code,rate,scale in
+                           db.execute('SELECT * FROM ecb_rates ORDER BY quote_date,currency')]
+    return result
 
 
 def validate(db):
     from .migrate import check_links
-    if db.execute('PRAGMA application_id').fetchone()[0] != APPLICATION_ID:
-        raise BackupError('Expected a native Q2 file')
-    if db.execute('PRAGMA user_version').fetchone()[0] != VERSION:
-        raise BackupError('Unsupported Q2 file version')
-    if _schema(db) != _expected_schema() or not db.execute('SELECT id FROM file_info').fetchone():
-        raise BackupError('Invalid Q2 schema or missing metadata')
+    version = check_schema(db)
     # SQLite 3.46 skips CHECK violations in a read-only database. Validate
     # the same pages in memory without ever opening the input for writing.
     with closing(sqlite3.connect(':memory:')) as check:
@@ -48,6 +77,14 @@ def validate(db):
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise BackupError('Broken Q2 foreign key')
     check_links(db)
+    if version == 2 and db.execute("""
+        SELECT 1 FROM (
+            SELECT entry_id FROM transfers UNION ALL SELECT other_entry_id FROM transfers
+            UNION ALL SELECT entry_id FROM manual_transfers
+            UNION ALL SELECT other_entry_id FROM manual_transfers
+        ) GROUP BY entry_id HAVING count(*) > 1
+    """).fetchone():
+        raise BackupError('Transfer leg used more than once')
 
 
 def _sidecars(path):
@@ -59,13 +96,14 @@ def open_file(path):
     path = Path(path).resolve(strict=True)
     if _sidecars(path):
         raise BackupError('Expected a standalone Q2 file')
-    with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as db:
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('PRAGMA temp_store=MEMORY')
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA mmap_size=268435456')
         db.execute('PRAGMA query_only=ON')
         db.row_factory = sqlite3.Row
+        db.execute('BEGIN')
         try:
             validate(db)
         except sqlite3.Error as exc:
@@ -99,7 +137,7 @@ def _create(path, scales, populate=None):
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA temp_store=MEMORY')
         db.execute('PRAGMA synchronous=FULL')
-        db.executescript('BEGIN;\n' + SCHEMA)
+        db.executescript('BEGIN;\n' + schema(VERSION))
         db.execute(f'PRAGMA application_id={APPLICATION_ID}')
         db.execute(f'PRAGMA user_version={VERSION}')
         db.execute('INSERT INTO file_info VALUES (1,?,?,?,?)',
@@ -120,7 +158,7 @@ def _copy_pages(source, target):
 
 def _compare_tables(source, copy):
     """Compare every table in stable row order without loading it into memory."""
-    for name, sql in _expected_schema().items():
+    for name, sql in _expected_schema(source.execute('PRAGMA user_version').fetchone()[0]).items():
         if sql.startswith('CREATE TABLE '):
             query = f'SELECT * FROM "{name}" ORDER BY rowid'
             if any(a != b for a, b in zip_longest(source.execute(query), copy.execute(query))):
@@ -132,6 +170,16 @@ def backup(source, destination):
     with open_file(source) as original, publication(destination, compare_to=original) as temp:
         with closing(sqlite3.connect(temp)) as target:
             _copy_pages(original, target)
+
+
+def upgrade(source, destination):
+    """Publish a verified version 2 copy and keep the original file intact."""
+    with open_file(source) as original, publication(destination, compare_to=original) as temp:
+        if original.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise BackupError('Upgrade requires a version 1 Q2 file')
+        with closing(sqlite3.connect(temp)) as target:
+            _copy_pages(original, target)
+            target.executescript('BEGIN;\n' + EXTENSION + '\nPRAGMA user_version=2; COMMIT;')
 
 
 def import_file(source, destination, references=None):
@@ -168,7 +216,15 @@ def register_views(db):
     # The file stays mode=ro. Allow writes to in-memory temp solely for these views.
     db.execute("PRAGMA query_only=OFF")
     try:
-        db.executescript(Path(__file__).with_name("register_views.sql").read_text('utf-8'))
+        # executescript can commit a pending read transaction. Keep the same
+        # snapshot for validation, preferences and all register queries.
+        sql = Path(__file__).with_name("register_views.sql").read_text('utf-8')
+        statement = ''
+        for line in sql.splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                db.execute(statement)
+                statement = ''
     finally:
         db.execute("PRAGMA query_only=ON")
     return [dict(row) for row in db.execute("""

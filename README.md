@@ -43,6 +43,17 @@ original private link or run `q2` again.
 
 ## Create a Q2 file
 
+New files use version 2. Version 1 remains readable. To make a version 2
+copy, choose a new destination and open the result.
+
+```sh
+q2 upgrade data/main.q2 data/working.q2
+q2 data/working.q2
+```
+
+This preserves IDs and checks every original table. The old file stays
+unchanged. Opening an older file never upgrades it automatically.
+
 Import directly from a backup to retain the available dated institution
 balances and holdings. With one backup in `data/`, run
 

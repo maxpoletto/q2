@@ -1,6 +1,6 @@
 # Native Q2 file
 
-A standalone SQLite database has application ID `Q2DB`, user version 1 and a
+A standalone SQLite database has application ID `Q2DB`, user version 1 or 2 and a
 single immutable metadata row. The UUID scopes native integer keys. Opening
 checks the schema, SQLite integrity and foreign keys before exposing data.
 SQLite 3.46.1 can skip CHECK constraint violations on read-only files.
@@ -59,3 +59,12 @@ order. This includes metadata, import history, all prices, evidence and
 findings. Comparison streams the two results together. It permits SQLite
 header changes and requires identical table contents. Only a verified file
 is linked into place. Restore preserves the original UUID and all IDs.
+
+## Version 2
+
+`edits.sql` extends the original schema with a revision counter, account
+groups and overrides, manual transfer pairs and dated ECB rates. The
+imported ledger and evidence tables retain their definitions. The upgrade
+command works on an independent copy and compares every version 1 table
+before publishing. Native readers and backups use SQLite read transactions
+and file locking so they see a consistent revision.

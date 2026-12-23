@@ -1,7 +1,7 @@
 # Browser snapshot
 
 `q2.snapshot.load(path)` reads a Quicken backup in memory or opens a standalone
-reader export or [native file](native.md) in immutable, read-only mode.
+reader export or [native file](native.md) in read-only mode.
 For exports the table and view
 definitions must match the bundled SQL. A journal or an incompatible schema
 causes an error. The reader checks SQLite integrity, calendar dates and

@@ -162,7 +162,10 @@ def open_source(path):
 
 
 def load(path, references=None):
-    with open_source(path) as (db, observations, _):
+    with open_source(path) as (db, observations, kind):
         if references:
             observations.extend(evidence.report(references))
-        return snapshot(db, observations)
+        data = snapshot(db, observations)
+        if kind == 'native':
+            data['settings'] = native.settings(db)
+        return data

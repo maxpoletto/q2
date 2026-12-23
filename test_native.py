@@ -45,7 +45,7 @@ class NativeTests(unittest.TestCase):
         native.create(self.path)
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute('PRAGMA application_id').fetchone()[0],native.APPLICATION_ID)
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],1)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
             info = db.execute('SELECT file_uuid,money_scale,unit_scale FROM file_info').fetchone()
             self.assertEqual(info[1:], (8, 8))
             with self.assertRaises(sqlite3.IntegrityError):
@@ -61,7 +61,7 @@ class NativeTests(unittest.TestCase):
     def test_foreign_database_or_version_is_refused(self):
         with closing(sqlite3.connect(self.path)) as db:
             db.execute('CREATE TABLE foreign_data(v)')
-        for version in [0,2,1]:
+        for version in [0,3,2,1]:
             with closing(sqlite3.connect(self.path)) as db:
                 if version:
                     db.execute(f'PRAGMA application_id={native.APPLICATION_ID}')
@@ -81,6 +81,31 @@ class NativeTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 native.create(self.path)
         self.assertEqual(self.path.read_bytes(), b'concurrent file')
+
+    def test_explicit_upgrade_preserves_v1_and_every_mapping(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from q2.server import main
+        with patch('q2.native.VERSION', 1):
+            native.import_file(self.source, self.path)
+        before = self.path.read_bytes()
+        legacy = load(self.path)
+        self.assertEqual(legacy['settings']['version'], 1)
+        backup = self.root / 'backup.q2'
+        native.backup(self.path, backup)
+        self.assertEqual(load(backup), legacy)
+        upgraded = self.root / 'v2.q2'
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main(['upgrade',str(self.path),str(upgraded)]),0)
+        current = load(upgraded)
+        self.assertEqual(current['settings']['version'], 2)
+        legacy['settings']['version'] = 2
+        self.assertEqual(legacy,current)
+        self.assertEqual(before,self.path.read_bytes())
+        with self.assertRaises(FileExistsError):
+            native.upgrade(self.path,upgraded)
+        with self.assertRaises(BackupError):
+            native.upgrade(upgraded,self.root / 'again.q2')
 
     def test_ledger_identity_transfers_and_shared_downloads(self):
         self.source.write_bytes(sample("""

@@ -72,6 +72,15 @@ def import_command(argv):
             print("Reader exports omit institution evidence.")
 
 
+def upgrade_command(argv):
+    parser = argparse.ArgumentParser(prog="q2 upgrade")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args(argv)
+    native.upgrade(args.source, args.destination)
+    print("Upgraded and verified the new Q2 file.")
+
+
 def copy_command(argv, *, restore=False):
     parser = argparse.ArgumentParser(prog="q2 restore" if restore else "q2 backup")
     parser.add_argument("source", type=Path, help="standalone Q2 file")
@@ -82,6 +91,7 @@ def copy_command(argv, *, restore=False):
 
 
 COMMANDS = {"reconcile": reconcile_command, "create": create_command, "import": import_command,
+            "upgrade": upgrade_command,
             "backup": copy_command, "restore": lambda args: copy_command(args, restore=True)}
 
 
