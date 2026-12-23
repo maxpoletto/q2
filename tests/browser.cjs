@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 
 async function serve(mode) {
     const child = spawn('python3', ['-u', '-c', `
-from tests.fixtures import BASIC, DESTINATION, EVIDENCE, HEADER, LISTING, PRICES, WEEKEND, sample
+from tests.fixtures import BASIC, DESTINATION, EVIDENCE, HEADER, LISTING, OPENINGS, PRICES, WEEKEND, sample
 from q2.quicken import open_backup
 from q2.snapshot import snapshot, load
 from q2 import native
@@ -56,7 +56,7 @@ if sys.argv[1] == 'navigation':
     UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=102;
     """
 if sys.argv[1] == 'same':
-    changes += "UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102;"
+    changes += OPENINGS + "UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102;"
 if sys.argv[1] == 'large':
     changes += """
     WITH RECURSIVE seq(n) AS (VALUES(1000) UNION ALL SELECT n+1 FROM seq WHERE n<40999)
@@ -479,7 +479,15 @@ async function run(browser, mode) {
             assert.equal(await page.locator('#lookup-rate').isVisible(),false);
             assert.equal(requests.filter(x => x.endsWith('/settings')).length, 8);
         } else if (mode === 'same') {
+            await page.locator('#register button[data-id="110"]').click();
+            await page.locator('#details section').getByText('Opening balance',{exact:true}).waitFor();
+            assert.doesNotMatch(await page.locator('#details').innerText(),/No linked transaction|Find transfer/);
+            await button('Close').click();
             await page.locator('#checks').click();
+            for (const name of ['Account-only transfers','Unresolved transfers']) {
+                const line = page.locator('#details .check').filter({hasText:name});
+                assert.equal(await line.locator('.attention').innerText(),'1');
+            }
             await page.getByText('Transfers within one account').click();
             await page.locator('#details button').first().click();
             const source = await currentId();

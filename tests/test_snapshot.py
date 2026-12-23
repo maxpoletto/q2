@@ -7,8 +7,9 @@ import unittest
 from unittest.mock import Mock
 
 import quicken
+from q2 import native
 from q2.snapshot import load, snapshot
-from tests.fixtures import sample
+from tests.fixtures import OPENINGS, read, sample
 
 
 def records(data, key):
@@ -17,6 +18,50 @@ def records(data, key):
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_zero_openings_keep_source_references_and_leave_review(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder)/'book.quickenbackup'
+            source.write_bytes(sample(OPENINGS).getvalue())
+            export, book = source.with_suffix('.sqlite'), source.with_suffix('.q2')
+            with quicken.open_backup(source) as db:
+                self.assertIn('1 account-only references, 1 unresolved',quicken.summary(db))
+                quicken.export(db,export)
+            native.import_file(source,book)
+            for path in (source,export,book):
+                data = load(path)
+                entries = records(data,'entries')
+                self.assertEqual(len(data['checks']['account_only']),1)
+                self.assertEqual(len(data['checks']['unresolved']),1)
+                self.assertEqual([entries[key]['transfer_ref'] for key in records(data,'opening_balances')],
+                                 ['Savings','Unknown account'])
+                self.assertEqual(len(records(data,'register')),8)
+            with native.open_file(book) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM transfer_references").fetchone()[0],4)
+                self.assertEqual(db.execute("""SELECT count(*) FROM import_findings
+                    WHERE code IN ('account_only','unresolved')""").fetchone()[0],2)
+
+    def test_opening_exclusion_is_narrow(self):
+        for change in [
+            "UPDATE ZUSERPAYEE SET ZNAME='Opening Balance adjustment' WHERE Z_PK=11",
+            "UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL WHERE Z_PK=110",
+            "UPDATE ZTRANSACTION SET ZAMOUNT=NULL WHERE Z_PK=110",
+            "UPDATE ZTRANSACTION SET ZAMOUNT=0.000001 WHERE Z_PK=110",
+            "UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=NULL WHERE Z_PK=11",
+            "UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=-0.000001 WHERE Z_PK=11",
+            "UPDATE ZTRANSACTION SET Z_ENT=50 WHERE Z_PK=110",
+            "INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT) VALUES (13,110,0)",
+        ]:
+            with self.subTest(change=change):
+                data = read(OPENINGS+change)
+                self.assertIn(['11','110'],data['checks']['account_only'])
+                self.assertEqual(list(records(data,'opening_balances')),['12'])
+        data = read(OPENINGS+"""
+            UPDATE ZTRANSACTION SET ZUSERPAYEE=11,ZAMOUNT=0 WHERE Z_PK IN (101,102);
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=0 WHERE Z_PK IN (3,4);
+        """)
+        self.assertEqual(data['checks']['paired'],1)
+        self.assertEqual(list(records(data,'opening_balances')),['11','12'])
+
     def test_dated_fx_quotes(self):
         changes = """
             INSERT INTO ZFOREXQUOTE VALUES (1,'EUR','USD',0,1.25,0,0),

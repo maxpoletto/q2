@@ -99,6 +99,7 @@ export function buildModel(data) {
         row.account = model.accounts.get(row.account_id);
         row.rank = ranks.get(row.amount);
     }
+    for (const [id] of data.opening_balances?.rows || []) model.entries.get(id).opening_balance = true;
     for (const entry of model.entries.values()) {
         model.register.get(entry.transaction_id)?.entries.push(entry);
     }

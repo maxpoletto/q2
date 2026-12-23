@@ -201,6 +201,10 @@ outside Q2's scope, so retain it too.
   affected records. The badge counts findings, so one record can contribute
   to several checks. Review items highlight ambiguous source data.
   Consistency checks compare records inside the source.
+  Q2 skips account-only and unresolved references on single-entry cash
+  transactions named **Opening Balance** or **Opening Cash Balance** when
+  both amounts are zero. The original reference remains in the details.
+  Nonzero openings and split entries stay available for review.
 - Open **Reconciliation** to choose a cutoff. **Reference date** marks
   dates with differences or conflicting evidence. Select one and expand
   a comparison to inspect the movements behind it. Expand accounts and
@@ -368,7 +372,8 @@ with open_backup(next(Path("data").glob("*.quickenbackup"))) as db:
 | `lots`, `lot_changes`, `lot_assignments` | Acquisition dates, unit counts, cost basis, changes and links to transactions. |
 | `prices`, `price_details`, `security_splits`, `exchange_rates` | Quicken's recorded price history, quote sources, split ratios and currency pairs. |
 
-Inspect transfers that lack a confirmed second entry with this query.
+This query shows all source references without a confirmed second entry,
+including zero opening balances omitted from migration checks.
 
 ```sql
 SELECT r.entered_date, r.account, e.amount, r.currency, e.transfer_ref,

@@ -41,6 +41,15 @@ def value(account):
 
 
 # SQL additions to test_backup.sql for transfers, reconciliation and valuations.
+OPENINGS = """
+    INSERT INTO ZUSERPAYEE (Z_PK,ZNAME) VALUES
+        (11,'Opening Balance'), (12,'  OPENING cash balance  ');
+    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT,ZUSERPAYEE)
+        VALUES (110,40,1,86400,0,11), (111,40,1,172800,0,12);
+    INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZTRANSFER)
+        VALUES (11,110,0,'Savings'), (12,111,0,'Unknown account');
+"""
+
 DESTINATION = """
     INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
         VALUES (108,40,2,86400,8),(109,40,3,86400,5);

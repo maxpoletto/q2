@@ -147,14 +147,17 @@ export function inspector(model, highlight, restore, jump, transfer) {
             if (!row.entries.length) body.append(element('p', 'No entries recorded.', 'notice'));
             for (const {entry, category, recipient} of splitDetails(row.entries, model.accounts)) {
                 const group = element('section');
-                const title = split || entry.other_account_id ? recipient : category || 'Uncategorized';
+                const title = entry.opening_balance ? 'Opening balance' :
+                    split || entry.other_account_id ? recipient : category || 'Uncategorized';
                 fields(group, [
                     [title, amountText(entry.amount)],
                     ['Category', category !== title ? category : null],
                     ['Memo', entry.note],
                 ]);
                 const target = model.register.get(entry.other_transaction_id);
-                if (entry.transfer_status === 'paired' && target) {
+                if (entry.opening_balance) {
+                    fields(group, [['Quicken reference', entry.transfer_ref]]);
+                } else if (entry.transfer_status === 'paired' && target) {
                     const links = element('div', null, 'transfer-links');
                     links.append(button('View transfer', () => show(target.id)),
                         button('Go to transfer', () => {

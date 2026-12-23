@@ -23,6 +23,14 @@ register independently.
 The `transfer_category` flag follows the imported internal Transfer category
 and its descendants regardless of display name. It does not imply a pair.
 
+`opening_balances` lists the entry IDs of unpaired references excluded
+from transfer review. The full payee must match “Opening Balance” or
+“Opening Cash Balance” after trimming and case folding. The cash flow
+transaction and its only entry must both have known, exactly zero amounts.
+The test uses the stored numbers before display rounding. It makes no
+assumptions about account identity or the order of transactions. The
+original reference, transfer status and account ID stay in `entries`.
+
 Financial values use plain decimal strings or null. Integer inputs are exact.
 For a Quicken SQLite REAL we parse the shortest round-trip spelling as a
 Python Decimal once at the boundary. This preserves the information available

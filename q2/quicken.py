@@ -132,6 +132,12 @@ def _check_entries(db):
 
 def migration_checks(db):
     """Return source IDs for review. All identifiers travel as strings."""
+    checks, _ = migration_review(db)
+    return checks
+
+
+def migration_review(db):
+    """Separate zero opening references from findings without editing the source."""
     def ids(query):
         return [str(row[0]) for row in db.execute(query)]
 
@@ -148,12 +154,24 @@ def migration_checks(db):
                    in db.execute("PRAGMA foreign_key_check")],
         "other": ids("SELECT id FROM transactions EXCEPT SELECT id FROM register ORDER BY id"),
     }
-    for status, entry, transaction in db.execute("""
-        SELECT r.status, e.id, e.transaction_id FROM transfers r
-        JOIN entries e ON r.entry_id = e.id
+    openings = []
+    # Both source formats store exact zero numerically in their underlying
+    # tables. The native register views instead expose formatted amounts.
+    for status, entry, transaction, payee, single_zero in db.execute("""
+        SELECT r.status, e.id, e.transaction_id, p.name,
+               t.entity='CashFlowTransaction' AND t.amount=0 AND e.amount=0
+               AND NOT EXISTS (SELECT 1 FROM main.entries other
+                               WHERE other.transaction_id=e.transaction_id AND other.id<>e.id)
+        FROM transfers r JOIN main.entries e ON r.entry_id=e.id
+        LEFT JOIN main.transactions t ON t.id=e.transaction_id
+        LEFT JOIN main.payees p ON p.id=t.payee_id
         WHERE r.status IN ('unresolved', 'account_only') ORDER BY e.id
     """):
-        checks[status].append([str(entry), str(transaction)])
+        if (single_zero and isinstance(payee, str) and
+                payee.strip().casefold() in ('opening balance', 'opening cash balance')):
+            openings.append(str(entry))
+        else:
+            checks[status].append([str(entry), str(transaction)])
 
     for first, second, left, right, same_currency, same_account in db.execute("""
         SELECT t.id, o.transaction_id, e.amount, o.amount, a.currency = b.currency, a.id = b.id
@@ -171,7 +189,7 @@ def migration_checks(db):
         if same_currency and (left is None or right is None or
                               decimal_value(left) != decimal_value(right).copy_negate()):
             checks["unequal"].append([str(first), str(second)])
-    return checks
+    return checks, openings
 
 
 def summary(db):
