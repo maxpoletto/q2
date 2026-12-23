@@ -6,8 +6,8 @@ import unittest
 
 from q2 import native
 from q2.snapshot import load
-from test_quicken import sample
-from test_reconcile import HISTORY, read
+from tests.test_quicken import sample
+from tests.test_reconcile import HISTORY, read
 
 
 BASIC = """

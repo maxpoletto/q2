@@ -1,7 +1,7 @@
 from fractions import Fraction
 import unittest
 
-from test_market import BASIC, FX, WEEKEND, read, value
+from tests.test_market import BASIC, FX, WEEKEND, read, value
 
 
 class AccountHistoryTests(unittest.TestCase):

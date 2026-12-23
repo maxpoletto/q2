@@ -3,7 +3,7 @@ import unittest
 import quicken
 from q2.reconcile import as_of
 from q2.snapshot import snapshot
-from test_quicken import sample
+from tests.test_quicken import sample
 
 
 def read(changes=""):

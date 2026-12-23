@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from q2 import native, rates
 from q2.snapshot import load
-from test_market import BASIC
-from test_quicken import sample
+from tests.test_market import BASIC
+from tests.test_quicken import sample
 
 ARCHIVE = (['USD','CAD','NZD'],{
     '2000-12-28':'2,3,N/A',
@@ -58,7 +58,7 @@ class UpdateTests(unittest.TestCase):
 
     def test_history_opens_with_saved_common_rate_and_manual_price(self):
         from q2 import edits, history
-        from test_market import value
+        from tests.test_market import value
         self.updates.configure('enable')
         self.updates.run_once(NOW)
         state = load(self.file)['settings']

@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 from q2 import edits, native
 from q2.snapshot import load
-from test_market import BASIC
-from test_quicken import sample
+from tests.test_market import BASIC
+from tests.test_quicken import sample
 
 NOW = datetime(2001,1,7,18,tzinfo=timezone.utc)
 LISTING = dict(Code='TEST',Exchange='US',Name='Example',Currency='USD',Type='ETF',ISIN='US0000000001')

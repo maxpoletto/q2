@@ -8,7 +8,7 @@ from unittest.mock import patch
 from q2 import native, edits
 from q2.quicken import BackupError
 from q2.snapshot import load
-from test_quicken import sample
+from tests.test_quicken import sample
 
 DESTINATION = """
     INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)

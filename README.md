@@ -417,7 +417,10 @@ ORDER BY entered_date, order_id, id;
 
 ## Tests
 
-Run `python3 -m unittest -v` and `node --test tests/*.test.mjs`.
+The Python, JavaScript and browser tests live in `tests/`. From the project
+root, run `python3 -m unittest -v` and `node --test tests/*.test.mjs`.
+To run a single Python module, use a command such as
+`python3 -m unittest -v tests.test_market`.
 The HTTP tests need permission to bind a loopback port. Browser tests in
 `node tests/browser.cjs` additionally require Playwright for Node and its
 Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.

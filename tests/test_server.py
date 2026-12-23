@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from q2 import server
-from test_quicken import sample
+from tests.test_quicken import sample
 
 
 class LocalServerTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class LocalServerTests(unittest.TestCase):
             self.assertEqual(self.request(method=method, **self.auth)[0].status, 405)
 
     def test_only_authorized_local_market_queries(self):
-        from test_reconcile import read
+        from tests.test_reconcile import read
         self.start(server.RegisterServer(read()))
         def query(data, **extra):
             return self.request('/market','POST',json.dumps(data),Origin=self.origin,
@@ -87,7 +87,7 @@ class LocalServerTests(unittest.TestCase):
 
     def test_cancelled_market_response_does_not_attempt_a_second_response(self):
         from http.client import RemoteDisconnected
-        from test_reconcile import read
+        from tests.test_reconcile import read
         self.start(server.RegisterServer(read()))
         with patch.object(server.Handler,'json_response',side_effect=BrokenPipeError), \
              self.assertRaises(RemoteDisconnected):

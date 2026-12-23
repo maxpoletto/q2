@@ -9,7 +9,7 @@ from q2 import native
 from q2.fixed import coefficient, encode, display
 from q2.quicken import BackupError
 from q2.snapshot import load
-from test_quicken import sample
+from tests.test_quicken import sample
 
 
 class NumberTests(unittest.TestCase):
@@ -187,8 +187,8 @@ class NativeTests(unittest.TestCase):
                 load(destination)
 
     def test_investment_quotes_and_evidence(self):
-        from test_evidence import EVIDENCE, HEADER
-        from test_reconcile import HISTORY
+        from tests.test_evidence import EVIDENCE, HEADER
+        from tests.test_reconcile import HISTORY
         self.source.write_bytes(sample(HISTORY+EVIDENCE+"""
             UPDATE ZSECURITYQUOTE SET ZCLOSINGPRICE=1.2345678901234567, ZVOLUME=500000000000;
             INSERT INTO ZSECURITYQUOTEDETAIL (Z_PK,ZSECURITYQUOTE,ZDATASOURCE,ZCLOSINGPRICE)
@@ -245,7 +245,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(as_of(load(self.path))['cash'][0]['amount'], '180000000000')
 
     def test_reference_overflow_is_located_and_blocks_publication(self):
-        from test_evidence import HEADER
+        from tests.test_evidence import HEADER
         refs = self.root / 'refs.csv'
         refs.write_text(HEADER+'2001-01-01,1,,cash,EUR,18446744073709551616,\n')
         with self.assertRaisesRegex(BackupError, 'row:2'):
@@ -274,8 +274,8 @@ class NativeTests(unittest.TestCase):
 
     def test_empty_and_reader_parity(self):
         from q2.reconcile import as_of, records
-        from test_reconcile import HISTORY
-        from test_evidence import EVIDENCE
+        from tests.test_reconcile import HISTORY
+        from tests.test_evidence import EVIDENCE
         empty = self.root / 'empty.q2'
         native.create(empty)
         self.assertFalse(as_of(load(empty))['cash'])
@@ -328,8 +328,8 @@ class NativeTests(unittest.TestCase):
         from q2.server import main
         from contextlib import redirect_stdout, redirect_stderr
         from io import StringIO
-        from test_reconcile import HISTORY
-        from test_evidence import EVIDENCE
+        from tests.test_reconcile import HISTORY
+        from tests.test_evidence import EVIDENCE
         self.source.write_bytes(sample(HISTORY + EVIDENCE).getvalue())
         native.import_file(self.source, self.path)
         snapshot = load(self.path)

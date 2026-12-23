@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock
 
 import quicken
-from test_quicken import sample
+from tests.test_quicken import sample
 from q2.snapshot import load, snapshot
 
 

@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from q2 import edits, native
 from q2.snapshot import load
-from test_market import BASIC, FX
-from test_quicken import sample
+from tests.test_market import BASIC, FX
+from tests.test_quicken import sample
 
 
 class NativeHistoryTests(unittest.TestCase):

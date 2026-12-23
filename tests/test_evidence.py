@@ -9,7 +9,7 @@ import quicken
 from q2 import server
 from q2.snapshot import load
 from q2.reconcile import as_of
-from test_quicken import sample
+from tests.test_quicken import sample
 
 
 EVIDENCE = """
@@ -107,7 +107,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual([o['status'] for o in obs if o['source']=='report'], [expected]*2)
 
     def test_prior_day_units_are_a_clue_only_on_the_movement_date(self):
-        from test_reconcile import HISTORY
+        from tests.test_reconcile import HISTORY
         self.source.write_bytes(sample(HISTORY+EVIDENCE+"""
             UPDATE ZFISTATEMENT SET ZDATEASOF=86400;
             INSERT INTO ZFISTATEMENT VALUES(95,3,259200,0,0);
