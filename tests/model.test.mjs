@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountText, amountRanks, buildModel, isVisible, matches } from '../q2/web/model.mjs';
+import { securityParts, catalogLabels } from '../q2/web/model.mjs';
+
+test('hide Quicken GUID placeholders and retain distinct listings', () => {
+    const guid = 'abcd1234'.repeat(4);
+    const fund = {name:'College (Passive) ('+guid+')',ticker:guid,currency:'USD'};
+    assert.deepEqual(securityParts(fund),{name:'College (Passive)',ticker:''});
+    const stock = {name:'Example',ticker:'ABC',currency:'USD'};
+    const labels = catalogLabels({7:fund,8:stock,9:stock,10:{...stock,currency:'CAD'}});
+    assert.equal(labels[7],'College (Passive) · USD');
+    assert.equal(labels[8],'ABC · Example · USD · #8');
+    assert.equal(labels[9],'ABC · Example · USD · #9');
+    assert.equal(labels[10],'ABC · Example · CAD');
+    assert.equal(securityParts({name:'Other (Class A)',ticker:'DEAD'}).ticker,'DEAD');
+    assert.equal(fund.ticker,guid);
+});
 
 test('decimal ordering preserves sub-cent values, sign and unsafe integers', () => {
     const amounts = ['0.0012', '-0.0000000000000000005', '9007199254740993',

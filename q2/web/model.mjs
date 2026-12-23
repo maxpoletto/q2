@@ -1,5 +1,30 @@
 import { compileQuery, normalize } from './search.mjs';
 
+export function securityParts({name,ticker} = {}) {
+    // Some funds repeat a QCSGUID in both the symbol and the display name.
+    if (/^[0-9a-f]{32}$/i.test(ticker)) {
+        const suffix = '(' + ticker + ')';
+        if (name?.endsWith(suffix)) name = name.slice(0,-suffix.length).trimEnd();
+        ticker = '';
+    }
+    return {name,ticker};
+}
+
+export function catalogLabels(securities) {
+    const labels = {};
+    const counts = new Map();
+    for (const [id,s] of Object.entries(securities)) {
+        const {name,ticker} = securityParts(s);
+        const label = [ticker,name || (!ticker && 'Unnamed security'),s.currency].filter(Boolean).join(' · ');
+        labels[id] = label;
+        counts.set(label,(counts.get(label) || 0)+1);
+    }
+    for (const id of Object.keys(labels)) {
+        if (counts.get(labels[id])>1) labels[id] += ' · #'+id;
+    }
+    return labels;
+}
+
 // Only the integer rank reaches SortableTable's number comparator.
 export function amountRanks(values) {
     const parts = [...new Set(values)].filter(value => value != null)
@@ -74,7 +99,10 @@ export function buildModel(data) {
     for (const row of rows) {
         row.title = row.investment_action || (row.investment_code != null
             ? 'Action ' + row.investment_code : row.payee || row.action || row.note || 'No payee');
-        row.subtitle = row.security || (row.note !== row.title && row.note) || row.fi_note || '';
+        const {name,ticker} = securityParts({name:row.security,ticker:row.ticker});
+        row.security = name;
+        row.ticker = ticker;
+        row.subtitle = name || (row.note !== row.title && row.note) || row.fi_note || '';
         row.category = row.entries.length > 1 ? 'Split · ' + row.entries.length
             : row.entries[0]?.category?.replaceAll(':', ' › ') || 'Uncategorized';
     }

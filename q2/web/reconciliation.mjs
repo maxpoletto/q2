@@ -1,4 +1,4 @@
-import { amountText } from './model.mjs';
+import { amountText, securityParts } from './model.mjs';
 
 function records(data, key) {
     const {columns, rows} = data[key];
@@ -95,7 +95,10 @@ export function reconciliation(data, model, show) {
     }
     day.value = register.find(t => t.entered_date)?.entered_date || dates[0] || '';
     const name = id => model.accounts.get(id)?.name || 'Unmapped account';
-    const security = id => positions.get(id)?.name || positions.get(id)?.ticker || 'Unmapped security';
+    const security = id => {
+        const {name,ticker} = securityParts(positions.get(id));
+        return name || ticker || 'Unmapped security';
+    };
 
     function transaction(t) {
         const button = el('button', [t.entered_date || 'Undated', t.title, amountText(t.amount),

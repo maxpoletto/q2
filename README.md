@@ -111,7 +111,8 @@ outside Q2's scope, so retain it too.
   Incomplete accounts are excluded from totals. Check prices and units
   against a statement before using these estimates.
 - **Market data** charts a single share or fund unit, including securities
-  you no longer own. Check the name, currency and ID for shared tickers.
+  you no longer own. Check the name and currency for shared tickers.
+  Identical labels include the Q2 security ID to distinguish the listings.
   Choose **Exchange rate** to chart a pair or invert it. Dates filter the
   series independently of the register. Expand **observations** to read
   exact closes, displayed exchange rates, dates and sources.

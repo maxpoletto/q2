@@ -1,4 +1,4 @@
-import {amountText} from './model.mjs';
+import {amountText, catalogLabels, securityParts} from './model.mjs';
 import {rounded, places} from './money.mjs';
 
 const $ = id => document.getElementById(id);
@@ -246,7 +246,7 @@ function charts(query,edit,sidebar) {
                 const button = element('button',option.textContent);
                 const coverage = s.newest ? s.oldest+' – '+s.newest : 'No closes';
                 button.append(element('small',[coverage,s.ambiguous && 'Shared ticker',
-                    !s.ticker && 'No ticker',!s.currency && 'No currency',
+                    !securityParts(s).ticker && 'No ticker',!s.currency && 'No currency',
                     s.unsupported && 'Review multiplier'].filter(Boolean).join(' · ')));
                 button.onclick = () => {
                     $('inventory').open = false;
@@ -265,8 +265,8 @@ function charts(query,edit,sidebar) {
         try {
             const catalog = await query('catalog');
             securities = catalog.securities;
-            const symbols = Object.entries(securities).map(([key,s]) =>
-                new Option([s.ticker,s.name,s.currency,'#'+key].filter(Boolean).join(' · '),key));
+            const symbols = Object.entries(catalogLabels(securities)).map(([key,label]) => new Option(label,key));
+            for (const s of Object.values(securities)) Object.assign(s,securityParts(s));
             instrument.replaceChildren(...symbols.sort((a,b) => a.text.localeCompare(b.text)));
             if (id) instrument.value = id;
             for (const field of [base,target]) field.replaceChildren(...catalog.currencies.map(c=>new Option(c,c)));
@@ -359,7 +359,8 @@ export function marketView(model, query, sidebar, review, edit) {
             lines.append(total);
             for (const p of a.positions) {
                 const row = element('article');
-                const label = [p.ticker,p.name || 'Unknown security',money(p.value,code)].filter(Boolean).join(' · ');
+                const {name,ticker} = securityParts(p);
+                const label = [ticker,name || 'Unknown security',money(p.value,code)].filter(Boolean).join(' · ');
                 row.append(element('strong',label));
                 row.append(element('p','Lot units '+amountText(p.units,0)+' · Register units '+amountText(p.register,0)));
                 if (p.price_day) row.append(element('p',[amountText(p.price,0)+' '+(p.currency || ''),

@@ -3,7 +3,9 @@
 The local query service holds the register's dated cash and position
 projections and a chronological index of imported positive closes. JSON
 serialization of the register excludes that index. A security ID identifies
-a series, even with a duplicate, missing or unused ticker. The catalog
+a series, even with a duplicate, missing or unused ticker. The browser hides
+32-digit hexadecimal Quicken placeholders and matching parenthetical
+suffixes. The source records retain their original values. The catalog
 includes an imported ISIN when there is one unambiguous value. Price queries
 return one unit, regardless of ownership. FX quotes give target currency
 per unit of base, using direct, inverse or single-bridge rates on the same
