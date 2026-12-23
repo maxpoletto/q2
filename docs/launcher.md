@@ -44,6 +44,8 @@ that renders the rows around the viewport.
 
 The installed command and the module entry point have been exercised on
 Linux with Python 3.14. The installed command opens and reopens a Quicken
-backup, reader export and restored native file. Browser checks use Chromium,
+backup, reader export and restored native file. A synthetic version 1 file
+was upgraded, edited, backed up and restored with matching register rows,
+linked entries and display settings. Browser checks use Chromium,
 including an empty native file, a narrow viewport and a synthetic register
 with 40,006 transactions. macOS and Windows still need platform testing.

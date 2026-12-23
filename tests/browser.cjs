@@ -36,6 +36,8 @@ if sys.argv[1] == 'navigation':
     UPDATE ZTAG SET ZINTERNALNAME='Transfer' WHERE Z_PK=5;
     UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=102;
     """
+if sys.argv[1] == 'same':
+    changes += "UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102;"
 if sys.argv[1] == 'large':
     changes += """
     WITH RECURSIVE seq(n) AS (VALUES(1000) UNION ALL SELECT n+1 FROM seq WHERE n<40999)
@@ -161,6 +163,10 @@ async function run(browser, mode) {
             await page.locator('#account-name').fill('Main <b>account</b>');
             await page.locator('#account-group').selectOption({label:'New group…'});
             await page.locator('#new-group').fill('Household');
+            await page.setViewportSize({width:375,height:700});
+            assert.ok(await page.locator('#account-editor').evaluate(el => el.scrollWidth <= el.clientWidth));
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/settings.png'});
+            await page.setViewportSize({width:1340,height:800});
             await button('Save').click();
             await page.locator('#title').getByText('Main <b>account</b>').waitFor();
             assert.equal(await page.locator('#title b').count(),0);
@@ -182,11 +188,16 @@ async function run(browser, mode) {
             await button('Refresh ECB rates').click();
             await page.getByText(/ECB · 2025-02-21/).waitFor();
             await key('Escape');
+            assert.match(await page.locator('#grand').innerText(),/2025-02-21/);
             await page.locator('tbody button[data-id="4"]').click();
             const split = page.locator('#details section').filter({hasText:'No linked transaction'});
             await split.getByText('Find transfer').click();
             assert.equal(await page.locator('#target-account').inputValue(),'2');
             assert.equal(await page.locator('#candidates input').count(),2);
+            await page.setViewportSize({width:375,height:700});
+            assert.ok(await page.locator('#transfer-editor').evaluate(el => el.scrollWidth <= el.clientWidth));
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/finder.png'});
+            await page.setViewportSize({width:1340,height:800});
             assert.ok(await button('Link transfer').isDisabled());
             await page.locator('#candidates input').first().check();
             await button('Link transfer').click();
@@ -210,6 +221,18 @@ async function run(browser, mode) {
             await button('Unlink transfer').waitFor();
             await button('Go to transfer').click();
             assert.equal(await focusedId(),'4');
+        } else if (mode === 'same') {
+            await page.locator('#checks').click();
+            await page.getByText('Transfers within one account').click();
+            await page.locator('#details button').first().click();
+            const source = await currentId();
+            await button('Go to transfer').click();
+            assert.equal(await focusedId(), source === '101' ? '102' : '101');
+            await button('Back to source').click();
+            assert.equal(await currentId(),source);
+            await button('Back').click();
+            await page.getByText('Transfers within one account').waitFor();
+            await button('Close').click();
         } else if (mode === 'navigation') {
             const group = page.locator('button[aria-expanded]').filter({hasText:'Retirement accounts'});
             await group.click();
@@ -220,6 +243,10 @@ async function run(browser, mode) {
             await key('k');
             assert.equal(await focusedId(), '1');
             await key('Enter');
+            await button('Account settings').click();
+            await page.getByText(/To edit a copy/).waitFor();
+            assert.equal(await page.locator('#save-account').isVisible(),false);
+            await key('Escape');
             await page.locator('tbody button[data-id="100"]').click();
             assert.equal(await page.getByText(/Category only/).count(), 2);
             await key('Escape');
@@ -364,6 +391,13 @@ async function run(browser, mode) {
             assert.equal(await page.locator('.sortable-table-pagination').count(), 0);
             const count = await rows.count();
             assert.ok(count >= 10 && count < 100);
+            await key('End');
+            await page.locator('tbody button[data-id="101"]').click();
+            await button('Go to transfer').click();
+            assert.equal(await focusedId(),'102');
+            await button('Back to source').click();
+            assert.equal(await focusedId(),'101');
+            await key('Home');
             assert.equal(await page.locator('#register table').getAttribute('aria-rowcount'), '40006');
             await scroller.evaluate(el => { el.scrollTop = 300; });
             await rows.nth(8).click();
@@ -588,7 +622,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['edits','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

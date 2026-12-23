@@ -115,8 +115,9 @@ outside Q2's scope, so retain it too.
   The totals include debt and cash only. They exclude securities.
 - To get new rates, open the sidebar cog and click **Refresh ECB rates**.
   Q2 downloads the complete [ECB reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
-  The latest publication may predate today. Check the dates in the
-  breakdown. Version 2 files save the rates for offline use and backups.
+  The latest publication may predate today. The sidebar gives the oldest
+  rate date used. Check individual dates in the breakdown. Version 2
+  files save the rates for offline use and backups.
   Other sources keep them for the current server session.
 - In a version 2 Q2 file, select an account and use the cog beside its
   title. Rename it or choose a different group, including **New group…**.

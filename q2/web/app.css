@@ -38,6 +38,7 @@ button { font-weight: 550; }
 .subtotal { margin-left: auto; text-align: right; font-weight: 600; color: var(--ink);
     overflow-wrap: anywhere; flex-shrink: 0; max-width: 60%; }
 #grand .subtotal { font-size: 14px; }
+#grand small { display: block; font-size: 11px; }
 #groups .subtotal .attention { color: #935300; }
 #all, #groups button {
     display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 7px;

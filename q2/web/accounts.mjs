@@ -232,7 +232,15 @@ export function accountList(model, data, filters, refresh, edit) {
         const groups = new Map();
         const accounts = [...model.accounts.values()].filter(a => isVisible(a, filters));
         const all = sum(accounts);
-        $('grand').replaceChildren('Cash',summary(all));
+        const label = document.createElement('div');
+        label.textContent = 'Cash';
+        const dates = new Set(all.details.filter(d => d.rate?.value && d.rate.day).map(d => d.rate.day));
+        if (dates.size) {
+            const date = document.createElement('small');
+            date.textContent = (dates.size > 1 ? 'FX from ' : 'FX · ') + [...dates].sort()[0];
+            label.append(date);
+        }
+        $('grand').replaceChildren(label,summary(all));
         $('grand').hidden = !accounts.length;
         breakdown(all,reporting.value,day);
         $('include-all').disabled = filters.closed && filters.inactive;

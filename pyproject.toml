@@ -12,6 +12,7 @@ requires-python = ">=3.11"
 q2 = "q2.server:main"
 
 [tool.setuptools]
+include-package-data = false
 packages = ["q2"]
 py-modules = ["quicken"]
 
