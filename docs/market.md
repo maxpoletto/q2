@@ -27,6 +27,24 @@ no value. Its holdings field sums only known contributions. After seven
 calendar days without a new price or required FX publication the value
 is marked stale. This is a review threshold, independent of market calendars.
 
+## Account history
+
+The authenticated `history` action on `/market` accepts an account ID,
+optional inclusive start and end dates and an optional target drawn from
+the account currencies. The range defaults to the first entered transaction
+through today. Each calendar day uses the shared account calculation,
+including cash movements, missing position links and dated evidence.
+The service folds earlier cash and position changes into the opening day
+and advances through the relevant closes and FX publications in date
+order. A native query reads one consistent SQLite snapshot.
+
+Convert the exact account total once, after pricing any foreign holdings
+in the account currency. Use the last applicable publication through the
+day, even if it predates the requested interval. Each point carries the
+oldest contributing close and holding FX dates when available, plus the
+reporting rate, date and source for conversions. A null value denotes
+a gap. The full breakdown remains a separate one-day balance query.
+
 ## Split calendar
 
 Quicken may change the lot quantities at the close before shares start

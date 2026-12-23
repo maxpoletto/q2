@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif set(request)!={'action'}:
                         raise ValueError
                     return self.json_response(updates.status())
-                if not request.keys() <= {'action','security','day','base','target','start','end'}:
+                if not request.keys() <= {'action','account','security','day','base','target','start','end'}:
                     raise ValueError
                 return self.json_response(self.server.market.query(request.pop('action'),**request))
             if request.get('action') not in ('account','link','unlink','rates','price','watch','listing','feed'):

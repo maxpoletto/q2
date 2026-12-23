@@ -84,8 +84,12 @@ class Market:
         self.positions = {r['id']:r for r in reconcile.records(data,'positions')}
         self.splits = Calendar(reconcile.records(data,'security_splits'),
                                reconcile.records(data,'register'),self.positions)
-        self.start = min((r['entered_date'] for r in reconcile.records(data,'register')
-                          if r['entered_date']),default=None)
+        self.first = {}
+        for row in reconcile.records(data,'register'):
+            key,day = row['account_id'],row['entered_date']
+            if day:
+                self.first[key] = min(day,self.first.get(key,day))
+        self.start = min(self.first.values(),default=None)
         self.missing = [f for f in reconcile.records(data,'findings') if f['code']=='missing_position']
         self.evidence = [o for o in reconcile.records(data,'observations')
                          if o['status'] in ('difference','conflict') and o['measure'] in ('units','cash')]
@@ -135,8 +139,7 @@ class Market:
                     codes = [args.get('base'),args.get('target')]
                     codes.extend(c for row in self.quotes+self.rates for c in row[1:3])
                 cached = list(history.rates(db,start,end,latest=action=='balances',codes=codes))
-                known = {(r[0],r[2]) for r in cached}
-                request.rates = [r for r in self.rates if (r[0],r[2]) not in known]+cached
+                request.rates = self.merged_rates(cached)
             if action in ('catalog','prices'):
                 request.securities = {k:dict(s) for k,s in self.securities.items()}
                 symbols = Counter()
@@ -146,6 +149,10 @@ class Market:
                 for s in request.securities.values():
                     s['ambiguous'] = bool(s['ticker'] and symbols[s['ticker']]>1)
             return request._query(action,args)
+
+    def merged_rates(self, cached):
+        known = {(r[0],r[2]) for r in cached}
+        return [r for r in self.rates if (r[0],r[2]) not in known]+cached
 
     def _query(self, action, args):
         if not all(isinstance(v,str) for v in args.values()):
@@ -184,6 +191,13 @@ class Market:
         end = reconcile.cutoff(args.pop('end',date.today().isoformat()))
         if start > end:
             raise ValueError('Reversed interval')
+        if action == 'history' and set(args) in ({'account'},{'account','target'}):
+            from .account_history import daily
+            key = args['account']
+            target = args.get('target',self.accounts.get(key))
+            if (key in self.accounts and end <= date.today().isoformat() and
+                    (target == self.accounts[key] or currency(target) and target in self.accounts.values())):
+                return daily(self,key,target,start,end)
         if action == 'prices' and set(args)=={'security'} and args['security'] in self.securities:
             alternatives = {}
             points = list(self.series(args['security'],start,end,alternatives=alternatives))
@@ -205,7 +219,13 @@ class Market:
         combined = sorted(extra+rows[first:limit],key=lambda r:r[0],reverse=latest)
         return resolve_prices(combined,alternatives if alternatives is not None else {})
 
-    def holding(self, row, code, day):
+    def close(self, key, day):
+        return next(self.series(key,'0001-01-01',day,True),None)
+
+    def fx(self, base, target, day):
+        return next(exchange(self.quotes+self.rates,base,target,'',day,latest=True),None)
+
+    def holding(self, row, code, day, quotes):
         pid = row['position_id']
         pos = self.positions[pid]
         key = pos['security_id']
@@ -224,7 +244,7 @@ class Market:
             issues.append('Outside listing dates')
         if not currency(local):
             issues.append('Unknown listing currency')
-        price = next(self.series(key,'0001-01-01',day,True),None)
+        price = quotes.close(key,day)
         if not price:
             issues.append('Missing close')
         else:
@@ -242,7 +262,7 @@ class Market:
         value = Fraction(row['units'])*Fraction(text)/factor
         item['local'] = ratio(value)
         if code != local:
-            fx = next(exchange(self.quotes+self.rates,local,code,'',day,latest=True),None)
+            fx = quotes.fx(local,code,day)
             if not fx or not fx[1]:
                 issues.append('Conflicting FX' if fx else 'Missing FX')
                 return item,None
@@ -252,41 +272,58 @@ class Market:
         item['value'] = ratio(value)
         return item,value
 
-    def balances(self, day):
-        cash = reconcile.latest(self.ledger,'cash_history','account_id',day)
-        holdings = reconcile.latest(self.ledger,'position_history','position_id',day)
-        accounts = {}
-        for key,code in self.accounts.items():
-            amount = cash.get(key,{}).get('amount')
-            issues = []
-            if amount is None:
-                issues.append('Unknown cash')
-            if not currency(code):
-                issues.append('Unknown currency')
-            accounts[key] = dict(currency=code,cash=amount,positions=[],issues=issues,stale=False)
-        for finding in self.missing+self.evidence:
-            account = accounts.get(finding['account_id'])
-            if account and (finding['date']==day if 'measure' in finding else finding['date']<=day):
-                reason = 'Check reference' if 'measure' in finding else 'Missing position'
-                if reason not in account['issues']:
-                    account['issues'].append(reason)
-        sums = defaultdict(Fraction)
-        for row in holdings.values():
-            if not row['uncertain'] and row['register_units']=='0' and row['units'] in (None,'0'):
-                continue
-            key = row['account_id']
-            if key not in accounts:
-                continue
-            account = accounts[key]
-            item,value = self.holding(row,self.accounts[key],day)
+    def checks(self):
+        """Missing links persist. Conflicting references affect just their own day."""
+        missing, evidence = {}, defaultdict(set)
+        for row in self.missing:
+            key,day = row['account_id'],row['date']
+            missing[key] = min(day,missing.get(key,day))
+        for row in self.evidence:
+            evidence[row['account_id']].add(row['date'])
+        return missing,evidence
+
+    @staticmethod
+    def active(row):
+        return row['uncertain'] or row['register_units']!='0' or row['units'] not in (None,'0')
+
+    def balance(self, key, day, amount, holdings, checks, quotes):
+        code = self.accounts[key]
+        issues = []
+        if amount is None:
+            issues.append('Unknown cash')
+        if not currency(code):
+            issues.append('Unknown currency')
+        missing,evidence = checks
+        if key in missing and missing[key]<=day:
+            issues.append('Missing position')
+        if day in evidence[key]:
+            issues.append('Check reference')
+        account = dict(currency=code,cash=amount,positions=[],issues=issues,stale=False)
+        total = Fraction()
+        for row in holdings:
+            item,value = self.holding(row,code,day,quotes)
             account['positions'].append(item)
             if item.get('stale'):
                 account['stale'] = True
             if value is not None:
-                sums[key] += value
-            elif 'Unpriced holdings' not in account['issues']:
-                account['issues'].append('Unpriced holdings')
-        for key,account in accounts.items():
-            account['holdings'] = ratio(sums[key])
-            account['value'] = None if account['issues'] else ratio(sums[key]+Fraction(account['cash']))
+                total += value
+            elif 'Unpriced holdings' not in issues:
+                issues.append('Unpriced holdings')
+        account['holdings'] = ratio(total)
+        value = None if issues else total+Fraction(amount)
+        account['value'] = None if value is None else ratio(value)
+        return account,value
+
+    def balances(self, day):
+        cash = reconcile.latest(self.ledger,'cash_history','account_id',day)
+        holdings = reconcile.latest(self.ledger,'position_history','position_id',day)
+        groups = defaultdict(list)
+        for row in holdings.values():
+            if self.active(row):
+                groups[row['account_id']].append(row)
+        checks = self.checks()
+        accounts = {}
+        for key in self.accounts:
+            amount = cash.get(key,{}).get('amount')
+            accounts[key],_ = self.balance(key,day,amount,groups[key],checks,self)
         return dict(day=day,accounts=accounts)

@@ -56,6 +56,27 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(len(state['rates']),2)
         self.assertEqual(load(self.file)['settings']['revision'],0)
 
+    def test_history_opens_with_saved_common_rate_and_manual_price(self):
+        from q2 import edits, history
+        from test_market import value
+        self.updates.configure('enable')
+        self.updates.run_once(NOW)
+        state = load(self.file)['settings']
+        edits.save(self.file,state['uuid'],state['revision'],'price',
+                   dict(security='1',day='2001-01-01',price='101.01'))
+        book = self.book
+        with patch('q2.history.prices',wraps=history.prices) as closes, \
+             patch('q2.history.rates',wraps=history.rates) as rates_read:
+            points = book.query('history',account='3',start='2001-01-02',end='2001-02-28')['points']
+            self.assertLessEqual(closes.call_count,2)
+            self.assertLessEqual(rates_read.call_count,2)
+        self.assertEqual(points[0]['fx_day'],'2000-12-29')
+        self.assertEqual(points[1]['fx_day'],'2001-01-03')
+        for point in (points[0],points[1],points[-1]):
+            balance = book.query('balances',day=point['day'])['accounts']['3']
+            self.assertEqual(balance['positions'][0]['source'],'Manual')
+            self.assertEqual(value(point),value(balance))
+
     def test_locks_restart_backoff_pause_and_corrections(self):
         from q2.updates import Updates
         other = Updates(load(self.file).market)

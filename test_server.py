@@ -80,6 +80,10 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(query(dict(price,url='foreign'),**self.auth)[0].status,400)
         self.assertEqual(query(dict(action='updates'),**self.auth)[0].status,403)
         self.assertEqual(json.loads(query(price,**self.auth)[1])['points'][0][1],'283.5')
+        daily = dict(action='history',account='2',target='EUR',end='2001-01-01')
+        self.assertEqual(query(daily)[0].status,403)
+        self.assertEqual(query(dict(daily,account='missing'),**self.auth)[0].status,400)
+        self.assertEqual(json.loads(query(daily,**self.auth)[1])['points'][0]['value'],['15','1'])
 
     def test_market_status_control(self):
         self.assertEqual(self.request('/market','POST','{}',Origin=self.origin,**self.auth,
