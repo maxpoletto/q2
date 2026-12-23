@@ -10,13 +10,10 @@ from unittest.mock import patch
 
 from q2 import edits, native
 from q2.snapshot import load
-from tests.test_market import BASIC
-from tests.test_quicken import sample
+from tests.fixtures import BASIC, LISTING, PRICES, sample
 
 NOW = datetime(2001,1,7,18,tzinfo=timezone.utc)
-LISTING = dict(Code='TEST',Exchange='US',Name='Example',Currency='USD',Type='ETF',ISIN='US0000000001')
 FIELDS = dict(security='1',symbol='TEST.US',isin='US0000000001',first='2001-01-01',last='',unit='USD')
-PRICES = b'[{"date":"2001-01-02","close":257.234567890123456,"adjusted_close":120.7}]'
 
 
 class EquityTests(unittest.TestCase):

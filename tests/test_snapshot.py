@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import Mock
 
 import quicken
-from tests.test_quicken import sample
 from q2.snapshot import load, snapshot
+from tests.fixtures import sample
 
 
 def records(data, key):

@@ -6,9 +6,7 @@ const assert = require('node:assert/strict');
 
 async function serve(mode) {
     const child = spawn('python3', ['-u', '-c', `
-from tests.test_quicken import sample
-from tests.test_evidence import EVIDENCE
-from tests.test_edits import DESTINATION
+from tests.fixtures import BASIC, DESTINATION, EVIDENCE, HEADER, LISTING, PRICES, WEEKEND, sample
 from q2.quicken import open_backup
 from q2.snapshot import snapshot, load
 from q2 import native
@@ -20,7 +18,6 @@ import sys, os
 os.environ.pop('Q2_EODHD_TOKEN',None)
 if sys.argv[1]=='market':
     from q2 import eod
-    from tests.test_eod import LISTING, PRICES
     from io import BytesIO
     import json
     os.environ['Q2_EODHD_TOKEN']='synthetic-only'
@@ -78,13 +75,11 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
         else:
             src = Path(folder) / 'sample.quickenbackup'
             if sys.argv[1] == 'history':
-                from tests.test_market import BASIC, WEEKEND
                 changes += BASIC + WEEKEND + """
                 UPDATE ZFOREXQUOTE SET ZQUOTEDATE=86400 WHERE Z_PK=1;
                 INSERT INTO ZFOREXQUOTE VALUES(3,'EUR','USD',950400,2,0,0);
                 """
             if sys.argv[1] == 'market':
-                from tests.test_market import BASIC
                 changes += BASIC + """
                 INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
                     VALUES (31,18,86400,920.5),(32,18,259200,962);
@@ -98,7 +93,6 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
             src.unlink()
         if sys.argv[1] == 'native':
             refs = Path(folder) / 'refs.csv'
-            from tests.test_evidence import HEADER
             refs.write_text(HEADER + '2000-12-31,1,,cash,EUR,30,2\\n')
             data = load(path, refs)
         else:

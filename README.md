@@ -424,4 +424,6 @@ To run a single Python module, use a command such as
 The HTTP tests need permission to bind a loopback port. Browser tests in
 `node tests/browser.cjs` additionally require Playwright for Node and its
 Chromium browser. Set `CHROMIUM_PATH` to use a local Chromium executable.
-These tests generate synthetic data and never use your financial files.
+The suites share synthetic data builders in `tests/fixtures.py` and a
+sample ledger in `tests/test_backup.sql`. They never use your financial files.
+The source archive includes the test suite. The installed wheel omits it.

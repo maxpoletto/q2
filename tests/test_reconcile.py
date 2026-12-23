@@ -1,14 +1,7 @@
 import unittest
 
-import quicken
 from q2.reconcile import as_of
-from q2.snapshot import snapshot
-from tests.test_quicken import sample
-
-
-def read(changes=""):
-    with quicken.open_backup(sample(changes)) as db:
-        return snapshot(db)
+from tests.fixtures import HISTORY, read
 
 
 def by_id(rows, key):
@@ -63,28 +56,6 @@ class CashTests(unittest.TestCase):
                           if f['code'] in ('missing_date', 'missing_amount')}, {'100','102'})
         with self.assertRaises(ValueError):
             as_of(data, '2001-02-29')
-
-HISTORY = """
-    UPDATE ZTRANSACTION SET ZORDERID=1 WHERE Z_PK=104;
-    UPDATE ZLOTMOD SET ZAFTERPOSITIONUNITS=0.12345678, ZAFTERPOSITIONCOSTBASIS=35.25;
-    INSERT INTO ZTRANSACTION
-      (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZORDERID,ZAMOUNT,ZTYPE,ZPOSITION,ZUNITS,ZNUMERATOR,ZDENOMINATOR)
-      VALUES (110,50,3,86400,1,0,15,12,0.1,NULL,NULL),
-             (111,50,3,86400,2,5,19,12,-0.05,NULL,NULL),
-             (112,50,3,172800,1,0,23,12,0,2,1);
-    INSERT INTO ZLOT (Z_PK,ZPOSITION,ZINITIALTRANSACTIONDATE,ZINITIALUNITS,ZINITIALCOSTBASIS,
-                       ZLATESTTRANSACTIONDATE,ZLATESTUNITS,ZLATESTCOSTBASIS)
-      VALUES(22,12,86400,0.1,12,172800,0.1,6);
-    UPDATE ZLOT SET ZLATESTTRANSACTIONDATE=172800,ZLATESTUNITS=0.24691356 WHERE Z_PK=14;
-    INSERT INTO ZLOTMOD (Z_PK,ZLOT,ZTRANSACTION,ZTRANSACTIONDATE,ZBEFOREUNITS,ZAFTERUNITS,
-                         ZBEFORECOSTBASIS,ZAFTERCOSTBASIS,ZAFTERPOSITIONUNITS,ZAFTERPOSITIONCOSTBASIS)
-      VALUES (17,22,111,86400,0.1,0.05,12,6,0.17345678,41.25),
-             (18,22,110,86400,0,0.1,0,12,0.22345678,47.25),
-             (19,22,112,172800,0.05,0.1,6,6,0.34691356,41.25),
-             (20,14,112,172800,0.12345678,0.24691356,35.25,35.25,0.34691356,41.25);
-    INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
-      VALUES(1,11,172800,2,1);
-"""
 
 
 class HoldingsTests(unittest.TestCase):

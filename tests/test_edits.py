@@ -8,14 +8,7 @@ from unittest.mock import patch
 from q2 import native, edits
 from q2.quicken import BackupError
 from q2.snapshot import load
-from tests.test_quicken import sample
-
-DESTINATION = """
-    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
-        VALUES (108,40,2,86400,8),(109,40,3,86400,5);
-    INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT)
-        VALUES (10,108,4),(11,108,4),(12,109,5);
-"""
+from tests.fixtures import DESTINATION, sample
 
 
 class EditTests(unittest.TestCase):

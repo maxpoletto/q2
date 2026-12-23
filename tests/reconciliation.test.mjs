@@ -18,7 +18,7 @@ test('sidebar cash is exact, excludes future activity and preserves zero and unk
 test('browser selects the same amounts, findings and evidence as Python', () => {
     const [data, dates] = JSON.parse(execFileSync('python3', ['-c', `
 import json
-from tests.test_reconcile import HISTORY, read
+from tests.fixtures import HISTORY, read
 from q2.reconcile import as_of
 from q2.evidence import compare
 data = read(HISTORY)

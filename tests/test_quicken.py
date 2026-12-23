@@ -11,26 +11,7 @@ import zipfile
 
 import quicken
 from q2 import quicken as reader
-
-
-def archive(members):
-    stream = BytesIO()
-    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as backup:
-        for name, contents in members.items():
-            backup.writestr(name, contents)
-    stream.seek(0)
-    return stream
-
-
-def sample(changes=""):
-    with closing(sqlite3.connect(":memory:")) as source:
-        source.executescript(Path(__file__).with_name("test_backup.sql").read_text("utf-8"))
-        source.executescript(changes)
-        return archive({
-            "Sample.quicken/data": source.serialize(),
-            "Sample.quicken/._data": b"ignored",
-            "__MACOSX/Sample.quicken/data": b"ignored",
-        })
+from tests.fixtures import archive, sample
 
 
 class ReaderTests(unittest.TestCase):

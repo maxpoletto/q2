@@ -9,22 +9,7 @@ import quicken
 from q2 import server
 from q2.snapshot import load
 from q2.reconcile import as_of
-from tests.test_quicken import sample
-
-
-EVIDENCE = """
-    ALTER TABLE ZACCOUNT ADD ZONLINEBANKINGLEDGERBALANCEDATE;
-    ALTER TABLE ZACCOUNT ADD ZONLINEBANKINGLEDGERBALANCEAMOUNT;
-    UPDATE ZACCOUNT SET ZONLINEBANKINGLEDGERBALANCEDATE=0,
-        ZONLINEBANKINGLEDGERBALANCEAMOUNT=15 WHERE Z_PK=2;
-    CREATE TABLE ZFISTATEMENT (Z_PK, ZACCOUNT, ZDATEASOF, ZAVAILCASH, ZDELETIONCOUNT);
-    CREATE TABLE ZFIPOSITION (Z_PK,ZFISTATEMENT,ZUNIQUEID,ZUNIQUEIDTYPE,ZUNITS,ZDELETIONCOUNT);
-    INSERT INTO ZSECURITYID (Z_PK,ZSECURITY,ZUNIQUEID,ZUNIQUEIDTYPE) VALUES(7,11,'F','TEST');
-    INSERT INTO ZFISTATEMENT VALUES(88,3,0,42,0),(89,3,0,12,1);
-    INSERT INTO ZFIPOSITION VALUES (90,88,'F','TEST',0.12345678,0),
-        (91,88,'A','TEST',0.1,0),(92,89,'F','TEST',12,0),(93,88,'F','TEST',0,1);
-"""
-HEADER = 'date,account_id,position_id,measure,currency,value,places\n'
+from tests.fixtures import EVIDENCE, HEADER, HISTORY, sample
 
 
 class EvidenceTests(unittest.TestCase):
@@ -107,7 +92,6 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual([o['status'] for o in obs if o['source']=='report'], [expected]*2)
 
     def test_prior_day_units_are_a_clue_only_on_the_movement_date(self):
-        from tests.test_reconcile import HISTORY
         self.source.write_bytes(sample(HISTORY+EVIDENCE+"""
             UPDATE ZFISTATEMENT SET ZDATEASOF=86400;
             INSERT INTO ZFISTATEMENT VALUES(95,3,259200,0,0);
