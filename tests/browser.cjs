@@ -20,6 +20,10 @@ import sys
 def fixture_rates():
     return [('2025-02-21','USD',110,2),('2025-02-21','CHF',93,2),('2025-02-21','JPY',157,0)]
 rates.fetch = fixture_rates
+def fixture_history(day):
+    assert day == '2001-01-03'
+    return [(day,'USD',167,2)]
+rates.fetch_on = fixture_history
 changes = """
     UPDATE ZACCOUNT SET ZTYPENAME='CHECKING', ZACTIVE=1;
     UPDATE ZACCOUNT SET ZTYPENAME='BROKERAGENORMAL' WHERE Z_PK=3;
@@ -57,7 +61,7 @@ if sys.argv[1] in ('native', 'blank', 'edits'):
         else:
             src = Path(folder) / 'sample.quickenbackup'
             if sys.argv[1] == 'edits':
-                changes += DESTINATION
+                changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
             native.import_file(src, path)
             src.unlink()
@@ -215,7 +219,12 @@ async function run(browser, mode) {
             await page.locator('#details section').filter({hasText:'Unresolved'}).getByText('Find transfer').click();
             await page.locator('#target-name').fill('Invest');
             assert.equal(await page.locator('#target-account').inputValue(),'3');
-            await page.locator('#tolerance').selectOption('all');
+            assert.ok(await page.locator('#tolerance').isDisabled());
+            assert.equal(await page.locator('#candidates input').count(),1);
+            await button('Look up ECB rate').click();
+            await page.locator('#match-info').getByText(/5.0100 USD.*ECB.*2001-01-03/).waitFor();
+            assert.ok(await page.locator('#tolerance').isEnabled());
+            assert.equal(await page.locator('#candidates input').count(),1);
             await page.locator('#candidates input').first().check();
             await button('Link transfer').click();
             await button('Go to transfer').click();
@@ -230,6 +239,14 @@ async function run(browser, mode) {
             await button('Unlink transfer').waitFor();
             await button('Go to transfer').click();
             assert.equal(await focusedId(),'4');
+            await key('Enter');
+            await button('Unlink transfer').click();
+            await button('Confirm unlink').click();
+            await page.locator('#details section').filter({hasText:'Unresolved'}).getByText('Find transfer').click();
+            await page.locator('#target-name').fill('Invest');
+            assert.match(await page.locator('#match-info').innerText(), /5.0100 USD.*2001-01-03/);
+            assert.equal(await page.locator('#lookup-rate').isVisible(),false);
+            assert.equal(requests.filter(x => x.endsWith('/settings')).length, 8);
         } else if (mode === 'same') {
             await page.locator('#checks').click();
             await page.getByText('Transfers within one account').click();

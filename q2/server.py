@@ -1,6 +1,7 @@
 """Serve one in-memory snapshot on a private loopback port."""
 
 import argparse
+from datetime import date
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.client import HTTPException
@@ -101,10 +102,19 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(request,dict) or request.get('action') not in ('account','link','unlink','rates'):
                 raise ValueError
             if request['action'] == 'rates':
+                if 'day' in request:
+                    day = request.pop('day')
+                    if (not isinstance(day,str) or date.fromisoformat(day).isoformat() != day
+                            or day > date.today().isoformat()):
+                        raise ValueError
+                else:
+                    day = None
                 if set(request) != {'revision','action'} or type(request['revision']) is not int:
                     raise ValueError
                 try:
-                    request['quotes'] = rates.fetch()
+                    request['quotes'] = rates.fetch_on(day) if day else rates.fetch()
+                    if not request['quotes']:
+                        return self.send_error(404)
                 except (HTTPException,OSError,ValueError):
                     return self.send_error(502)
             elif not self.server.file:
@@ -153,7 +163,10 @@ class RegisterServer(ThreadingHTTPServer):
             values = request['quotes'] if action == 'rates' else request
             if not self.file:
                 settings = data.setdefault('settings',dict(version=0,revision=0,accounts={},groups=[],links=[]))
-                settings['rates'] = [[day,'EUR',code,fixed.display(n,s),'ECB'] for day,code,n,s in values]
+                rows = {(r[0],r[2]):r for r in settings.get('rates',[])}
+                for day,code,n,s in values:
+                    rows[day,code] = [day,'EUR',code,fixed.display(n,s),'ECB']
+                settings['rates'] = sorted(rows.values())
                 self.snapshot = compressed(data)
                 return settings
             if not os.path.samestat(self.identity, self.file.stat()):

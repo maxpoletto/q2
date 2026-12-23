@@ -13,10 +13,8 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
     if (!target || row.account_id === account || !source.amount) return {matches};
     const from = row.currency, to = target.currency;
     const same = from === to;
-    const today = new Date().toISOString().slice(0,10);
-    const cutoff = row.entered_date && row.entered_date < today ? row.entered_date : today;
-    const rate = ratesAt(quotes,cutoff)(from,to) || ratesAt(quotes,today)(from,to);
-    const later = rate?.day > cutoff;
+    const day = row.entered_date;
+    const rate = same ? {value:[1n,1n]} : day && ratesAt(quotes.filter(q => q[0] === day),day)(from,to);
     const [n,d] = decimal(source.amount);
     const expected = rate && !rate.conflict ? multiply([-n,d],rate.value) : null;
     for (const partner of model.register.values()) {
@@ -41,7 +39,7 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
         const delta = a.gap*b.scale - b.gap*a.scale;
         return delta < 0n ? -1 : delta > 0n ? 1 : 0;
     });
-    return {matches,rate,later,expected};
+    return {matches,rate,expected};
 }
 
 export function transferEditor(model,data,edit) {
@@ -54,6 +52,7 @@ export function transferEditor(model,data,edit) {
     const results = $('candidates');
     const save = $('confirm-transfer');
     const message = $('transfer-message');
+    const lookup = $('lookup-rate');
     const editable = data.settings?.version === 2;
     let source, refresh, busy = false;
     const destination = () => model.accounts.get(account.value);
@@ -66,17 +65,27 @@ export function transferEditor(model,data,edit) {
         const cross = target && row.currency !== target.currency;
         tolerance.parentElement.hidden = !cross;
         const info = $('match-info');
+        lookup.hidden = true;
         info.textContent = target ? '' : 'Choose the other account.';
         if (!target) return;
         const quotes = data.quotes.rows.concat(data.settings?.rates || []);
-        const {matches,rate,later,expected} = candidates(model,source,target.id,quotes,
+        const {matches,rate,expected} = candidates(model,source,target.id,quotes,
             dates.value === 'all' ? Infinity : Number(dates.value),
             tolerance.value === 'all' ? Infinity : Number(tolerance.value));
         tolerance.disabled = !expected;
         if (!cross) info.textContent = 'Exact opposing amounts only.';
-        else if (!expected) info.textContent = 'No reliable rate. Showing all opposing amounts in range.';
-        else info.textContent = 'Estimate ' + amountText(rounded(expected,4)) + ' ' + target.currency +
-            ' · ' + rate.source + ' · ' + rate.day + (later ? ' (later rate)' : '');
+        else if (!expected) {
+            const day = row.entered_date;
+            const reason = !day ? 'No transaction date' : rate?.conflict
+                ? 'Conflicting rates for ' + day : 'No rate for ' + day;
+            info.textContent = reason + '. Showing all opposing amounts in range.';
+            lookup.hidden = !day || day < '1999-01-04' || day > new Date().toISOString().slice(0,10)
+                || data.settings?.rates.some(q => q[0] === day);
+        } else {
+            info.textContent = 'Estimate ' + amountText(rounded(expected,4)) + ' ' + target.currency +
+                ' · 1 ' + row.currency + ' = ' + rounded(rate.value,8) + ' ' + target.currency +
+                ' · ' + rate.source + ' · ' + rate.day;
+        }
         if (!matches.length) {
             results.textContent = 'No eligible entries. Try a wider range or another account.';
             return;
@@ -129,6 +138,20 @@ export function transferEditor(model,data,edit) {
     }
     search.oninput = () => list();
     account.onchange = tolerance.onchange = dates.onchange = find;
+    lookup.onclick = async () => {
+        const day = model.register.get(source.transaction_id).entered_date;
+        form.inert = busy = true;
+        lookup.textContent = 'Looking up rate…';
+        try {
+            await edit('rates',{day});
+            find();
+        } catch (error) {
+            $('match-info').textContent = error.message + ' Showing all opposing amounts in range.';
+        } finally {
+            lookup.textContent = 'Look up ECB rate';
+            form.inert = busy = false;
+        }
+    };
     dialog.querySelector('.panel-header button').onclick = $('cancel-transfer').onclick = () => {
         if (!busy) dialog.close();
     };
@@ -154,6 +177,7 @@ export function transferEditor(model,data,edit) {
         source = entry;
         refresh = redraw;
         form.reset();
+        lookup.hidden = true;
         results.replaceChildren();
         const row = model.register.get(entry.transaction_id);
         $('transfer-origin').textContent = [row.account.name,row.entered_date,row.title,

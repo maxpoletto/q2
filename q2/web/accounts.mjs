@@ -159,8 +159,6 @@ export function accountList(model, data, filters, refresh, edit) {
         status.textContent = 'Requesting rates…';
         try {
             await edit('rates',{});
-            updateRates();
-            render(false);
             status.textContent = 'Latest ECB publication in Q2 · ' + data.settings.rates.at(-1)[0];
         } catch (error) {
             status.textContent = error.message;
@@ -305,6 +303,10 @@ export function accountList(model, data, filters, refresh, edit) {
     render();
     return {
         toggle, reveal, render,
+        refreshRates() {
+            updateRates();
+            render(false);
+        },
         state: () => ({account:filters.account, inactive:filters.inactive, closed:filters.closed,
             folded:[...folded], scroll:$('groups').scrollTop}),
         apply(state) {

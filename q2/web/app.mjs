@@ -37,6 +37,7 @@ async function fetchSnapshot() {
             body:JSON.stringify({action, revision, ...fields}),
         });
         if (result.status === 409) throw new Error('Another window saved changes. Reload before editing.');
+        if (result.status === 404) throw new Error('No ECB publication for this date.');
         if (result.status === 502) throw new Error('ECB rates unavailable. Previous rates retained.');
         if (result.status === 400) throw new Error('Check the selected records and values.');
         if (!result.ok) throw new Error('Could not save. Check the file and restart Q2.');
@@ -134,6 +135,7 @@ function register(model, data, save) {
     };
     async function edit(action, fields) {
         data.settings = await save(action,fields,data.settings?.revision ?? 0);
+        if (action === 'rates') sidebar.refreshRates();
         if (action === 'link' || action === 'unlink') applyLinks(model,data);
         if (action === 'account') {
             const scroll = table.wrapper.scrollTop;

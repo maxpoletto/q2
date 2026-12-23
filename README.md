@@ -142,9 +142,13 @@ outside Q2's scope, so retain it too.
 - Use **Find transfer** on an unlinked entry to search the other account,
   including closed accounts. Start within seven days, widen to 30 days or
   choose all dates. Q2 looks for the exact opposite amount in the same
-  currency. For a different currency, it estimates the amount using the
-  dated rate shown. Widen the 5% tolerance or show all opposing amounts.
-  Without a usable rate Q2 shows all opposing amounts in the date range.
+  currency. For a different currency, Q2 converts the selected entry to
+  the destination account's currency using the source transaction's
+  entered date. Widen the 5% tolerance or show all opposing amounts.
+  If that day's rate is missing, **Look up ECB rate** checks the public
+  history. Version 2 files save the day's rates for reuse. Without an
+  exact-date quote, including on weekends and holidays, Q2 shows all
+  opposing amounts in the date range and disables the FX tolerance.
   In a version 2 file, select the matching entry and confirm **Link transfer**.
   **Unlink transfer** reverses a manual link. Both actions preserve the
   original amounts, splits and Quicken references.
@@ -163,7 +167,7 @@ outside Q2's scope, so retain it too.
   securities for lot details. Cash and holdings stay separate. Q2 does
   not value portfolios.
 
-The register loads once. Only an explicit rate refresh contacts an
+The register loads once. Only an explicit rate refresh or lookup contacts an
 external service. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
 

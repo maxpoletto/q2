@@ -102,6 +102,22 @@ class LocalServerTests(unittest.TestCase):
             self.assertEqual(response.status,403)
             fetch.assert_not_called()
 
+    def test_historical_rate_lookup_preserves_current_rates_and_validates_day(self):
+        def post(day):
+            body = json.dumps(dict(action='rates',revision=0,day=day))
+            return self.request('/settings','POST',body,Origin=self.origin,
+                                **self.auth,**{'Content-Type':'application/json'})
+        with patch('q2.rates.fetch_on') as fetch:
+            for bad in (None,'',False,'20260102','2026-02-29','2999-12-01','file:///p'):
+                self.assertEqual(post(bad)[0].status,400)
+            fetch.assert_not_called()
+            fetch.side_effect = [[('2025-01-03','USD',105,2)],[],[('2003-02-03','USD',108,2)]]
+            self.assertEqual(post('2025-01-03')[0].status,200)
+            self.assertEqual(post('2003-02-02')[0].status,404)
+            response,body = post('2003-02-03')
+            self.assertEqual(response.status,200)
+            self.assertEqual([r[0] for r in json.loads(body)['rates']],['2003-02-03','2025-01-03'])
+
     def test_edit_conflict_refreshes_snapshot_and_replaced_file_is_rejected(self):
         from q2 import native, edits
         with TemporaryDirectory() as folder:
