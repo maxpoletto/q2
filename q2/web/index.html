@@ -139,10 +139,9 @@
       <button aria-label="Close totals settings">×</button>
     </div>
     <section>
-      <label>Balances <select id="balance-mode">
-        <option value="cash">Cash only</option><option value="value">Account value</option>
-      </select></label>
-      <p id="balance-info">Includes signed cash balances and debt. Securities are excluded.</p>
+      <p>Balances include cash and holdings. Totals exclude incomplete accounts.
+        Stale prices or rates are over seven days old.</p>
+      <p id="balance-status" role="status"></p>
       <label>Show totals <select id="reporting"><option value="">By currency</option></select></label>
       <button id="include-all" class="outline">Include all accounts</button>
       <div id="breakdown"></div>

@@ -72,8 +72,8 @@ currency. The browser uses the latest applicable date through today and
 supports inverse and same-day cross rates. Conflicting quotes at equal
 priority block conversion. Integer ratios stay exact through summation
 and conversion. Round half to even once at the currency's display scale.
-The currency, balance mode and folded groups use tab storage when available.
-Account value mode requests [exact values](market.md) from the local
+The currency and folded groups use tab storage when available.
+The sidebar requests [exact account values](market.md) from the local
 server. An incomplete account has no amount to include in the subtotal.
 The totals picker uses account currencies across the file. Other currencies
 in the quote history remain available as intermediates for cross rates.

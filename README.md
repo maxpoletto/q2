@@ -101,10 +101,9 @@ outside Q2's scope, so retain it too.
 
 - Choose an account or **All accounts**. Closed accounts and other inactive
   accounts start hidden. Use the two checkboxes to include them. The sidebar
-  shows cash balances through the current local date.
+  shows signed cash plus the value of holdings through the current local date.
   Filters leave them unchanged. A dash indicates an unknown balance.
-  To add securities, open the sidebar cog and change **Cash only** to
-  **Account value**. Click a value or select an account and click
+  Click a value or select an account and click
   **Balance** to inspect its cash, units, closes, FX and contributions at
   any cutoff. **Review movements** opens the relevant lot history.
   A price or FX rate over seven days old marks the value **Stale**.
@@ -128,7 +127,6 @@ outside Q2's scope, so retain it too.
   file, including closed and inactive accounts. The breakdown lists the
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
-  Totals follow the selected balance mode.
 - In version 3, open **Market data** and choose **Track another security**
   to add a local ticker without creating an account or buying shares.
   **Manual price** saves a positive close in the listing currency for one

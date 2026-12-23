@@ -186,6 +186,9 @@ async function run(browser, mode) {
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
         if (mode === 'market') {
+            assert.equal(await page.locator('#balance-mode').count(),0);
+            assert.match(await page.locator('#groups [data-id="3"] .balance').innerText(),/−0\.25/);
+            assert.match(await page.locator('#grand').innerText(),/−0\.25 USD/);
             await button('Market data').click();
             await page.locator('#instrument').selectOption('1');
             await page.locator('#equity summary').click();
@@ -235,9 +238,6 @@ async function run(browser, mode) {
             assert.ok(await page.locator('#market').evaluate(el => el.scrollWidth <= el.clientWidth));
             await key('Escape');
             await page.setViewportSize({width:1340,height:800});
-            await button('Totals settings').click();
-            await page.locator('#balance-mode').selectOption('value');
-            await key('Escape');
             await page.locator('#grand').getByText('Stale').waitFor();
             await page.locator('#groups [data-id="3"] .balance').click();
             await page.locator('#valuation').getByText(/257.234567890123456 USD/).waitFor();
@@ -632,18 +632,18 @@ async function run(browser, mode) {
             assert.equal(await rows.count(), 5);
             const grand = page.locator('#grand');
             assert.match(await grand.innerText(), /−22.30 EUR/);
-            assert.match(await grand.innerText(), /−35.25 USD/);
+            assert.match(await grand.innerText(), /Incomplete/);
             await button('Totals settings').click();
             await page.locator('#reporting').selectOption('USD');
             await page.getByText(/Quicken · 2001-01-01/).waitFor();
             await key('Escape');
-            assert.match(await grand.innerText(), /−63.12 USD/);
+            assert.match(await grand.innerText(), /−27.88 USD/);
             await page.locator('#closed').check();
-            assert.match(await grand.innerText(), /−44.38 USD/);
+            assert.match(await grand.innerText(), /−9.12 USD/);
             await page.locator('#closed').uncheck();
             const account = id => page.locator('#groups button[data-id="' + id + '"]');
             assert.match(await account(1).innerText(), /−22\.30\s+EUR/);
-            assert.match(await account(3).innerText(), /−35\.25\s+Cash · USD/);
+            assert.match(await account(3).innerText(), /—\s+Incomplete · USD/);
             assert.equal(await page.locator('tbody img').count(), 0);
             await page.locator('#to').fill('2000-12-31');
             assert.equal(await rows.count(), 1);
@@ -695,7 +695,7 @@ async function run(browser, mode) {
             await page.locator('#inactive').check();
             assert.match(await grand.innerText(), /Incomplete/);
             assert.match(await account(4).innerText(), /Inactive/);
-            assert.match(await account(4).innerText(), /—\s+GBP/);
+            assert.match(await account(4).innerText(), /—\s+Incomplete · GBP/);
             await account(4).click();
             await page.getByText('No matching transactions').waitFor();
             await page.locator('#all').click();

@@ -47,7 +47,7 @@ async function fetchSnapshot() {
     return {data:await response.json(),save};
 }
 
-function register(model, data, save) {
+async function register(model, data, save) {
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
         row.account?.name || 'Unknown account', row.rank,
@@ -151,7 +151,7 @@ function register(model, data, save) {
     }
     document.querySelector('.readonly').hidden = data.settings?.version >= 2;
     const queryMarket = (action, fields) => save(action, fields, undefined, '/market');
-    const sidebar = accountList(model, data, filters, refresh, edit, queryMarket);
+    const sidebar = await accountList(model, data, filters, refresh, edit, queryMarket);
     const transfer = transferEditor(model,data,edit,queryMarket);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
     const review = reconciliation(data, model, show);
@@ -160,7 +160,7 @@ function register(model, data, save) {
 
 try {
     const {data,save} = await fetchSnapshot();
-    if (data) register(buildModel(data), data, save);
+    if (data) await register(buildModel(data), data, save);
     else {
         $('welcome').hidden = false;
         for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show','markets']) $(id).hidden = true;
