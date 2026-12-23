@@ -1,0 +1,226 @@
+"""Dated, quantity-independent quotes and exact account values."""
+
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from datetime import date
+from fractions import Fraction
+from itertools import groupby
+import re
+
+from . import reconcile
+from .quicken import decimal_value
+
+
+def ratio(number):
+    return [str(number.numerator), str(number.denominator)]
+
+
+def decimal(number):
+    # Up to 18 places for displaying repeating cross rates only.
+    digits = str(round(number * 10**18)).zfill(19)
+    return (digits[:-18] + '.' + digits[-18:]).rstrip('0').rstrip('.')
+
+
+def currency(code):
+    return isinstance(code, str) and re.fullmatch('[A-Z]{3}', code)
+
+
+def old(day, cutoff):
+    return (date.fromisoformat(cutoff) - date.fromisoformat(day)).days > 7
+
+
+def fx_on(rows, base, target):
+    """One publication day. Prefer direct quotes, then an unambiguous bridge."""
+    pairs = {}
+    for _, left, right, text, source in rows:
+        if not currency(left) or not currency(right) or left == right:
+            continue
+        rate = Fraction(text)
+        priority = {'Manual': 3, 'ECB': 2, 'Quicken': 1}[source]
+        for a,b,value in ((left,right,rate),(right,left,1/rate)):
+            previous = pairs.get((a,b))
+            if not previous or previous[0] < priority:
+                pairs[a,b] = priority,value,source
+            elif previous[0] == priority and previous[1] != value:
+                pairs[a,b] = priority,None,'Conflict'
+    if (base,target) in pairs:
+        return pairs[base,target][1:]
+    result = None
+    for (left,bridge), (_,a,first) in pairs.items():
+        if base == left and (bridge,target) in pairs:
+            _,b,second = pairs[bridge,target]
+            if not a or not b or (result and result[0] != a*b):
+                return None,'Conflict'
+            result = a*b, first if first == second else first+' / '+second
+    return result
+
+
+def exchange(rows, base, target, start, end, *, latest=False):
+    by_day = defaultdict(list)
+    for row in rows:
+        if start <= row[0] <= end:
+            by_day[row[0]].append(row)
+    for day in sorted(by_day, reverse=latest):
+        result = fx_on(by_day[day],base,target)
+        if result:
+            yield day,*result
+
+
+def resolve_prices(rows):
+    for day,group in groupby(rows, key=lambda row: row[0]):
+        observations = list(group)
+        _,text,source = observations[0]
+        if any(Fraction(row[1]) != Fraction(text) for row in observations[1:]):
+            text,source = None,'Conflict'
+        yield [day,text,source]
+
+
+class Market:
+    """Only keep the ledger projections needed for on-demand valuation."""
+
+    def __init__(self, db, data):
+        self.ledger = {key:data[key] for key in ('cash_history','position_history')}
+        self.accounts = {r['id']:r['currency'] for r in reconcile.records(data,'accounts')}
+        self.positions = {r['id']:r for r in reconcile.records(data,'positions')}
+        self.splits = defaultdict(list)
+        for r in reconcile.records(data,'security_splits'):
+            if r['split_date']:
+                self.splits[r['security_id']].append(r['split_date'])
+        self.start = min((r['entered_date'] for r in reconcile.records(data,'register')
+                          if r['entered_date']),default=None)
+        self.missing = [f for f in reconcile.records(data,'findings') if f['code']=='missing_position']
+        self.evidence = [o for o in reconcile.records(data,'observations')
+                         if o['status'] in ('difference','conflict') and o['measure'] in ('units','cash')]
+        self.quotes = data['quotes']['rows']
+        self.rates = []
+        self.securities = {}
+        self.prices = defaultdict(list)
+        native = any(r[1]=='close_scale' for r in db.execute('PRAGMA table_info(prices)'))
+        size = 'quantity(shares_per_contract)' if native else 'shares_per_contract'
+        for key,name,ticker,code,multiple,strike,maturity in db.execute(f"""
+                SELECT id,name,ticker,currency,{size},strike_price,maturity_date FROM securities"""):
+            self.securities[str(key)] = dict(name=name, ticker=ticker, currency=code,
+                unsupported=decimal_value(multiple or 0) not in (0,1) or bool(strike or maturity))
+        symbols = Counter(s['ticker'] for s in self.securities.values())
+        for info in self.securities.values():
+            info['ambiguous'] = bool(info['ticker'] and symbols[info['ticker']] > 1)
+        close = 'unpack(close,close_scale)' if native else 'close'
+        for key,day,price,source in db.execute(f"""
+                SELECT security_id,quote_date,{close},source FROM prices
+                WHERE quote_date IS NOT NULL AND close>0 ORDER BY security_id,quote_date,id"""):
+            try:
+                reconcile.cutoff(day)
+            except (TypeError,ValueError):
+                continue
+            self.prices[str(key)].append((day,format(decimal_value(price),'f'),
+                                          'Quicken' + (' · '+source if source else '')))
+
+    def query(self, action, **args):
+        if not all(isinstance(v,str) for v in args.values()):
+            raise ValueError('Expected text')
+        if action == 'catalog' and not args:
+            codes = set(self.accounts.values()) | {s['currency'] for s in self.securities.values()}
+            codes.update(code for row in self.quotes+self.rates for code in row[1:3])
+            return dict(start=self.start, securities=self.securities,
+                        currencies=sorted(c for c in codes if currency(c)))
+        if action == 'balances' and set(args)=={'day'}:
+            return self.balances(reconcile.cutoff(args['day']))
+        start = reconcile.cutoff(args.pop('start','0001-01-01'))
+        end = reconcile.cutoff(args.pop('end',date.today().isoformat()))
+        if start > end:
+            raise ValueError('Reversed interval')
+        if action == 'prices' and set(args)=={'security'} and args['security'] in self.securities:
+            return dict(points=list(self.series(args['security'],start,end)))
+        if action == 'fx' and set(args)=={'base','target'}:
+            base,target = args['base'],args['target']
+            if currency(base) and currency(target) and base != target:
+                rows = exchange(self.quotes+self.rates,base,target,start,end)
+                return dict(points=[[day,decimal(v) if v else None,src] for day,v,src in rows])
+        raise ValueError('Unknown market query')
+
+    def series(self, key, start, end, latest=False):
+        rows = self.prices.get(key,[])
+        limit = bisect_right(rows,end,key=lambda r:r[0])
+        if latest and limit:
+            start = max(start,rows[limit-1][0])
+        first = bisect_right(rows,(start,),hi=limit)
+        return resolve_prices(rows[first:limit])
+
+    def holding(self, row, code, day):
+        pid = row['position_id']
+        pos = self.positions[pid]
+        key = pos['security_id']
+        security = self.securities.get(key,{})
+        local = security.get('currency')
+        item = dict(position=pid,security=key,name=pos['name'],ticker=pos['ticker'],
+                    currency=local,units=row['units'],register=row['register_units'],issues=[])
+        issues = item['issues']
+        if row['uncertain'] or row['units'] is None or row['register_units'] != row['units']:
+            issues.append('Review units')
+        if security.get('unsupported'):
+            issues.append('Review price multiplier')
+        if not currency(local):
+            issues.append('Unknown listing currency')
+        price = next(self.series(key,'0001-01-01',day,True),None)
+        if not price:
+            issues.append('Missing close')
+        else:
+            when,text,source = price
+            item.update(price_day=when,price=text,source=source,stale=old(when,day))
+            if not text:
+                issues.append('Conflicting closes')
+            elif any(when < split <= day for split in self.splits[key]):
+                issues.append('Close predates split')
+        if issues:
+            return item,None
+        value = Fraction(row['units'])*Fraction(text)
+        item['local'] = ratio(value)
+        if code != local:
+            fx = next(exchange(self.quotes+self.rates,local,code,'',day,latest=True),None)
+            if not fx or not fx[1]:
+                issues.append('Conflicting FX' if fx else 'Missing FX')
+                return item,None
+            when,rate,source = fx
+            item.update(fx=decimal(rate),fx_day=when,fx_source=source,stale=item['stale'] or old(when,day))
+            value *= rate
+        item['value'] = ratio(value)
+        return item,value
+
+    def balances(self, day):
+        cash = reconcile.latest(self.ledger,'cash_history','account_id',day)
+        holdings = reconcile.latest(self.ledger,'position_history','position_id',day)
+        accounts = {}
+        for key,code in self.accounts.items():
+            amount = cash.get(key,{}).get('amount')
+            issues = []
+            if amount is None:
+                issues.append('Unknown cash')
+            if not currency(code):
+                issues.append('Unknown currency')
+            accounts[key] = dict(currency=code,cash=amount,positions=[],issues=issues,stale=False)
+        for finding in self.missing+self.evidence:
+            account = accounts.get(finding['account_id'])
+            if account and (finding['date']==day if 'measure' in finding else finding['date']<=day):
+                reason = 'Check reference' if 'measure' in finding else 'Missing position'
+                if reason not in account['issues']:
+                    account['issues'].append(reason)
+        sums = defaultdict(Fraction)
+        for row in holdings.values():
+            if not row['uncertain'] and row['register_units']=='0' and row['units'] in (None,'0'):
+                continue
+            key = row['account_id']
+            if key not in accounts:
+                continue
+            account = accounts[key]
+            item,value = self.holding(row,self.accounts[key],day)
+            account['positions'].append(item)
+            if item.get('stale'):
+                account['stale'] = True
+            if value is not None:
+                sums[key] += value
+            elif 'Unpriced holdings' not in account['issues']:
+                account['issues'].append('Unpriced holdings')
+        for key,account in accounts.items():
+            account['holdings'] = ratio(sums[key])
+            account['value'] = None if account['issues'] else ratio(sums[key]+Fraction(account['cash']))
+        return dict(day=day,accounts=accounts)

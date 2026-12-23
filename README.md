@@ -164,8 +164,7 @@ outside Q2's scope, so retain it too.
 - Open **Reconciliation** to choose a cutoff. **Reference date** marks
   dates with differences or conflicting evidence. Select one and expand
   a comparison to inspect the movements behind it. Expand accounts and
-  securities for lot details. Cash and holdings stay separate. Q2 does
-  not value portfolios.
+  securities for lot details.
 
 The register loads once. Only an explicit rate refresh or lookup contacts an
 external service. See the [local server
@@ -242,6 +241,11 @@ Specify places only for known report rounding (half-even). See
 only to its effective date. Cash follows entered dates, while posting
 gaps can prevent comparison with a bank. Remaining cost basis follows
 recorded lot changes. Independent reports can help verify both.
+
+`q2 reconcile FILE --as-of YYYY-MM-DD --json` includes a private
+`valuation` breakdown. Account value adds signed cash and holdings at
+their last available close through that date. Review incomplete accounts,
+quote dates and the [valuation rules](docs/market.md) before relying on totals.
 
 ## Quicken command-line reader
 

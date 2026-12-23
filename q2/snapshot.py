@@ -5,7 +5,12 @@ from datetime import date
 from pathlib import Path
 import sqlite3
 
-from . import quicken, reconcile, evidence, native
+from . import quicken, reconcile, evidence, native, market
+
+
+class Snapshot(dict):
+    """Keep the local query service out of the browser JSON."""
+    market: market.Market
 
 
 def _records(db, query, decimals=()):
@@ -98,7 +103,9 @@ def snapshot(db, observations=()):
         """, ("numerator", "denominator")),
         "checks": quicken.migration_checks(db),
     })
-    return evidence.compare(data, observations)
+    result = Snapshot(evidence.compare(data, observations))
+    result.market = market.Market(db, result)
+    return result
 
 
 def _validate_export(db):
@@ -168,4 +175,5 @@ def load(path, references=None):
         data = snapshot(db, observations)
         if kind == 'native':
             data['settings'] = native.settings(db)
+            data.market.rates = data['settings']['rates']
         return data

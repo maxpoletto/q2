@@ -23,6 +23,8 @@ def reconcile_command(argv):
     result = reconcile.as_of(data, args.as_of)
     observations = list(reconcile.records(data, "observations"))
     if args.json:
+        if result['date']:
+            result['valuation'] = data.market.query('balances',day=result['date'])
         result["accounts"] = list(reconcile.records(data, "accounts"))
         result["positions"] = list(reconcile.records(data, "positions"))
         result["reference_dates"] = sorted({r["date"] for r in observations})
