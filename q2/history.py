@@ -93,13 +93,14 @@ def prices(db, key, start, end, latest):
             yield iso(day),fixed.display(value,scale+(2 if divisor==100 else 0)),provider
 
 
-def rates(db, start, end, *, latest=False, codes=None):
+def rates(db, start, end, *, latest=False, codes=None, related=()):
     """Project a range or just the newest common publications for the sidebar."""
     series = {code:key for code,key in db.execute(
         "SELECT currency,id FROM market_series WHERE provider='ECB'") if codes is None or code in codes}
     low,high = ordinal(start),ordinal(end)
-    days = set()
     if latest:
+        # An imported quote may complete a cross with an older ECB leg.
+        days = {ordinal(row[0]) for row in related if start<=row[0]<=end}
         last = {}
         for code,key in series.items():
             day, = db.execute('SELECT max(day) FROM market_points WHERE series_id=? AND day<=?',
@@ -115,10 +116,16 @@ def rates(db, start, end, *, latest=False, codes=None):
                         if common:
                             days.add(common)
                 last[key] = day
-    ranges = [(d,d) for d in sorted(days)] if latest else [(low,high)]
-    for first,final in ranges:
+        ordered = sorted(days)
+        batches = [ordered[i:i+500] for i in range(0,len(ordered),500)]
+    else:
+        batches = [(low,high)]
+    for batch in batches:
+        condition = 'BETWEEN ? AND ?'
+        if latest:
+            condition = 'IN (' + ','.join('?' for _ in batch) + ')'
         for code,key in series.items():
-            for day,n,scale in db.execute("""
-                    SELECT day,value,scale FROM market_points WHERE series_id=? AND day BETWEEN ? AND ?
-                """,(key,first,final)):
+            for day,n,scale in db.execute(f"""
+                    SELECT day,value,scale FROM market_points WHERE series_id=? AND day {condition}
+                """,(key,*batch)):
                 yield [iso(day),'EUR',code,fixed.display(n,scale),'ECB']

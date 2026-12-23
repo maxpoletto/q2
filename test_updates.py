@@ -167,6 +167,18 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(len(self.updates.status()['rates']),2)
         self.assertEqual(self.book.query('fx',base='USD',target='CAD')['points'],[])
 
+    def test_history_and_balance_share_last_mixed_source_publication(self):
+        self.book.quotes.append(['2001-01-02','EUR','CAD','1.2','Quicken'])
+        self.fetch.return_value = (['USD','CAD'],{'2001-01-02':'1.5,N/A','2001-01-03':'1.6,N/A'})
+        self.updates.configure('enable')
+        self.updates.run_once(NOW)
+        day = '2001-01-03'
+        point, = self.book.query('history',account='3',start=day,end=day)['points']
+        self.assertEqual(point['fx_day'],'2001-01-02')
+        balance = self.book.query('balances',day=day)['accounts']['3']
+        self.assertEqual(point['value'],balance['value'])
+        self.assertIn(['2001-01-02','EUR','USD','1.5','ECB'],self.updates.status()['rates'])
+
     def test_loop_survives_file_in_use_and_stops_cleanly(self):
         with patch.object(self.updates,'run_once',side_effect=OSError), \
                 patch.object(self.updates.wake,'wait',side_effect=lambda _: self.updates.stop.set()):

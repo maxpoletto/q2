@@ -138,7 +138,8 @@ class Market:
                 if action=='fx':
                     codes = [args.get('base'),args.get('target')]
                     codes.extend(c for row in self.quotes+self.rates for c in row[1:3])
-                cached = list(history.rates(db,start,end,latest=action=='balances',codes=codes))
+                cached = list(history.rates(db,start,end,latest=action=='balances',codes=codes,
+                                            related=self.quotes+self.rates))
                 request.rates = self.merged_rates(cached)
             if action in ('catalog','prices'):
                 request.securities = {k:dict(s) for k,s in self.securities.items()}

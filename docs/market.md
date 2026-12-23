@@ -10,6 +10,9 @@ includes an imported ISIN when there is one unambiguous value. Price queries
 return one unit, regardless of ownership. FX quotes give target currency
 per unit of base, using direct, inverse or single-bridge rates on the same
 publication day. Direct pairs win. Equal-priority conflicts block the point.
+For one-day balances and sidebar totals the ECB lookup includes the
+newest common publications and dates with local quotes. This preserves
+cross rates where the two legs came from different sources.
 
 The CLI and local service share the same inclusive valuation calculation.
 It uses signed cash once and lot quantities after all movements through

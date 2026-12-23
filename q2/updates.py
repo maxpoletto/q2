@@ -19,6 +19,7 @@ def publication_day(now):
 
 class Updates:
     def __init__(self, book):
+        self.book = book
         self.store = book.store
         self.start = history.ordinal(book.start) if book.start else None
         self.opening = {int(book.positions[r['position_id']]['security_id'])
@@ -78,7 +79,8 @@ class Updates:
                             busy=bool(row['lease_until'] and row['lease_until']>now.timestamp()),
                             pending=row['retry_at']==0 and bool(row['enabled']))
                 series.append(item)
-            rows = list(history.rates(db,'0001-01-01',now.date().isoformat(),latest=True))
+            rows = list(history.rates(db,'0001-01-01',now.date().isoformat(),latest=True,
+                                      related=self.book.quotes+self.book.rates))
             listings = eod.summary(eod.listings(db),self.start,now)
         return dict(enabled=any(s['enabled'] for s in series),series=series,rates=rows,
                     listings=listings,configured=eod.configured())
