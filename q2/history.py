@@ -82,8 +82,10 @@ def edit(db, action, fields):
 
 def prices(db, key, start, end, latest):
     for series,provider,divisor in db.execute("""
-            SELECT id,provider,divisor FROM market_series
-            WHERE security_id=? ORDER BY provider='Manual' DESC""",(key,)):
+            SELECT id,provider,divisor FROM market_series s
+            WHERE security_id=? AND (provider='Manual' OR EXISTS (
+                SELECT 1 FROM security_ids i WHERE i.security_id=s.security_id AND i.type='EODHD:'||s.id
+            )) ORDER BY provider='Manual' DESC""",(key,)):
         limit = ' ORDER BY day DESC LIMIT 1' if latest else ' ORDER BY day'
         for day,value,scale in db.execute("""
                 SELECT day,value,scale FROM market_points

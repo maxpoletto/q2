@@ -2,8 +2,8 @@
 
 Browse a native Q2 file, a Quicken for Mac backup or a reader SQLite export
 in a local register. Use Python 3.11+ with SQLite 3.37+ and
-serialization support, and a modern browser. There are no third-party
-runtime packages.
+serialization support, and a modern browser. Q2 has no third-party Python
+runtime dependencies. Its browser libraries are bundled locally.
 The reader has been tested with Quicken for Mac 9.2.2.
 
 ## Open a register
@@ -31,7 +31,8 @@ q2
 Each command opens the default browser and keeps a local server running
 until you press Ctrl-C. Close the tab to discard the loaded records.
 `q2` reopens the path in `~/.config/q2/last-file`. Without a usable path,
-it shows opening instructions. Opening a file leaves its contents unchanged.
+it shows opening instructions. Opening a file never upgrades its schema.
+Previously enabled market updates can add observations to a version 3 file.
 
 Use `q2 --no-browser` to print a private launch link instead. Anyone with
 that link and access to your local server can read the register. Avoid
@@ -114,6 +115,8 @@ outside Q2's scope, so retain it too.
   Choose **Exchange rate** to chart a pair or invert it. Dates filter the
   series independently of the register. Expand **observations** to read
   exact closes, displayed exchange rates, dates and sources.
+  **Security coverage** lists the first and last observations and flags
+  ambiguous symbols or missing details.
 - Click a group heading to fold or expand it. IRA, Roth IRA, 401(k) and
   403(b) accounts start under **Retirement accounts**. Pressing `a`
   reopens the selected account's group. Use Left/Right on a group heading
@@ -189,8 +192,35 @@ outside Q2's scope, so retain it too.
   securities for lot details.
 
 The register loads once. External requests require a manual lookup, a
-refresh or enabling daily updates. See the [local server
+refresh or enabling market updates. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
+
+## Optional daily security prices
+
+Imported and manual prices work offline. For automatic prices on version 3
+files, set `Q2_EODHD_TOKEN` in the environment that starts Q2. Only use
+the token with files you trust. Enabled listings in a restored file also
+resume downloads when the key is present. Check the provider's
+[history limits and quotas](https://eodhd.com/help/plans) first.
+
+1. Open **Market data**, select a security and expand **Daily prices
+   from EODHD**. Check the share class, listing currency and price unit.
+2. Enter the provider symbol with its exchange, such as `GOOG.US`, and
+   the security's ISIN. Supply the first and last trading dates if known.
+   For a ticker change, use separate listings with disjoint dates.
+3. Choose **Enable listing** to send the symbol, exchange and requested
+   dates to EODHD. Each update uses a listing search and a daily price
+   request. Quantities, accounts and transactions stay local.
+4. Review the coverage and latest close. **Pause listing** retains
+   downloaded quotes. **Detach listing** after pausing removes them from
+   charts and valuations while preserving the source history in the file.
+   A disagreement with an imported close needs a dated manual price.
+
+Automatic history starts at the later of the earliest register activity
+and the listing date. With neither date available, Q2 requests one year.
+The latest requested date is the preceding completed UTC weekday.
+Market holidays, suspensions, identifier mismatches and provider limits
+can leave gaps. See [market data](docs/market.md) for the checks and limits.
 
 ## Search the register
 

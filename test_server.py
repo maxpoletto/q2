@@ -75,11 +75,15 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(query(price)[0].status,403)
         self.assertEqual(query(dict(price,end='0'),**self.auth)[0].status,400)
         self.assertEqual(query(dict(price,action='account'),**self.auth)[0].status,400)
+        self.httpd.save(dict(action='rates',revision=0,quotes=[('2001-01-02','USD',11,1)]))
+        self.assertEqual(self.httpd.market.rates[0][3],'1.1')
         self.assertEqual(query(dict(price,url='foreign'),**self.auth)[0].status,400)
         self.assertEqual(query(dict(action='updates'),**self.auth)[0].status,403)
         self.assertEqual(json.loads(query(price,**self.auth)[1])['points'][0][1],'283.5')
 
     def test_market_status_control(self):
+        self.assertEqual(self.request('/market','POST','{}',Origin=self.origin,**self.auth,
+                                      **{'Content-Type':'application/json'})[0].status,403)
         from q2 import native
         with TemporaryDirectory() as folder:
             path = Path(folder)/'register.q2'
@@ -92,6 +96,7 @@ class LocalServerTests(unittest.TestCase):
             self.assertEqual(market(command='invalid')[0].status,400)
             self.assertEqual(market(command='pause')[0].status,200)
             self.assertFalse(json.loads(market()[1])['enabled'])
+            self.httpd.save(dict(action='watch',revision=0,name='Fund',ticker='TEST',currency='USD'))
         self.assertEqual(market()[0].status,503)
 
     def test_protected_edits(self):

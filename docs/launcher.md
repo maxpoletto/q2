@@ -51,6 +51,11 @@ same fixed URLs. The browser requests coverage and current rates via
 `/market`. Opening the transfer finder queries the local cache for the
 exact source day. The user can still request an explicit lookup.
 
+The same worker handles enabled EODHD mappings when the server environment
+contains `Q2_EODHD_TOKEN`. Only the credential's presence is visible in
+the browser. Listings are configured with revision-checked settings writes.
+The downloads do not change the settings revision.
+
 The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
 repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged
 copy of `sortable-table/src/sortable-table.js` with the MIT license alongside.

@@ -16,7 +16,19 @@ from q2 import rates
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from q2.server import RegisterServer
-import sys
+import sys, os
+os.environ.pop('Q2_EODHD_TOKEN',None)
+if sys.argv[1]=='market':
+    from q2 import eod
+    from test_eod import LISTING, PRICES
+    from io import BytesIO
+    import json
+    os.environ['Q2_EODHD_TOKEN']='synthetic-only'
+    def response(url,timeout):
+        if '/search/' in url:
+            return BytesIO(json.dumps([LISTING]).encode())
+        return BytesIO(PRICES)
+    eod.open_url = response
 def fixture_rates():
     return [('2025-02-21','USD',110,2),('2025-02-21','CHF',93,2),('2025-02-21','JPY',157,0)]
 rates.fetch = fixture_rates
@@ -175,7 +187,17 @@ async function run(browser, mode) {
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
         if (mode === 'market') {
             await button('Market data').click();
-            await page.locator('#instrument').selectOption('2');
+            await page.locator('#instrument').selectOption('1');
+            await page.locator('#equity summary').click();
+            await page.locator('#feed-symbol').fill('TEST.US');
+            await page.locator('#feed-isin').fill('US0000000001');
+            await button('Enable listing').click();
+            await page.locator('#market-last').getByText(/257.234567890123456 USD/).waitFor();
+            await button('Pause listing').click();
+            await button('Resume listing').waitFor();
+            await page.locator('#equity summary').click();
+            await page.locator('#inventory summary').click();
+            await page.locator('#listed button').filter({hasText:'Also Test'}).click();
             await page.locator('#market-last').getByText(/962 CAD/).waitFor();
             await page.locator('#plot canvas').waitFor();
             assert.equal(await page.evaluate(() => Chart.getChart('series').data.datasets[0].data.length),3);
@@ -218,7 +240,7 @@ async function run(browser, mode) {
             await key('Escape');
             await page.locator('#grand').getByText('Stale').waitFor();
             await page.locator('#groups [data-id="3"] .balance').click();
-            await page.locator('#valuation').getByText(/283.5 USD/).waitFor();
+            await page.locator('#valuation').getByText(/257.234567890123456 USD/).waitFor();
             await page.locator('#value-date').fill('2001-01-01');
             await page.locator('#valuation').getByText(/−0.25 USD/).waitFor();
             await button('Review movements').click();

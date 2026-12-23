@@ -53,6 +53,7 @@ class NativeHistoryTests(unittest.TestCase):
         backup = self.root/'backup.q2'
         native.backup(self.path,backup)
         self.save('price',**dict(fields,price=None))
+        self.assertEqual(self.book.query('catalog')['securities']['1']['oldest'],'2001-01-01')
         self.assertEqual(self.book.query('prices',security='1')['points'][0][1],'283.5')
         self.assertEqual(load(backup).market.query('balances',day=fields['day'])
                          ['accounts']['3']['positions'][0]['price'],'50.1')
@@ -82,3 +83,21 @@ class NativeHistoryTests(unittest.TestCase):
         from q2.quicken import BackupError
         with self.assertRaises(BackupError):
             self.book.query('catalog')
+
+    def test_incorrect_uuid_and_bad_requests(self):
+        from q2 import history
+        from q2.quicken import BackupError
+        with self.assertRaises(BackupError),history.connect(self.path,self.path.stat(),'changed'):
+            self.fail('Unrelated copy accepted')
+        with self.assertRaises(ValueError):
+            self.save('price',security='1',day=True,price='5')
+        with self.assertRaises(ValueError):
+            self.book.query('rates',day=1)
+
+    def test_invalid_imported_close_and_broker_identifier(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE prices SET quote_date='bad'")
+            db.execute("INSERT INTO security_ids(security_id,type,identifier) VALUES(1,'isin','EXAMPLE')")
+        security = load(self.path).market.query('catalog')['securities']['1']
+        self.assertEqual(security['isin'],'EXAMPLE')
+        self.assertIsNone(security['newest'])

@@ -49,6 +49,8 @@ class ValuationTests(unittest.TestCase):
         self.assertEqual(catalog['start'],'2000-12-31')
         self.assertEqual(len(catalog['securities']),3)
         self.assertTrue(catalog['securities']['18']['ambiguous'])
+        self.assertEqual(catalog['securities']['18']['newest'],'2001-01-01')
+        self.assertEqual(catalog['securities']['19']['oldest'],'2001-01-01')
         self.assertEqual(book.query('prices',security='18')['points'][0][:2],['2001-01-01','954'])
         self.assertEqual(len(book.query('prices',security='19')['points']),1)
         self.assertEqual(book.query('prices',security='11',start='2001-01-02')['points'],[])
@@ -56,9 +58,52 @@ class ValuationTests(unittest.TestCase):
                          [['2001-01-01','1.2','Quicken']])
         self.assertEqual(book.query('fx',base='CAD',target='USD')['points'][0][1],'0.833333333333333333')
         for action,args in [('prices',dict(security='TEST')),('prices',dict(security='11',end='oops')),
+                            ('prices',dict(security='11',start='2005-01-01',end='2000-01-01')),
                             ('fx',dict(base='USD',target='USD')),('other',{}),('balances',dict(day=4))]:
             with self.assertRaises(ValueError):
                 book.query(action,**args)
+
+    def test_conflicting_fx_and_irrelevant_rows(self):
+        from q2.market import exchange
+        day = '2001-01-01'
+        rows = [[day,'USD','CAD','1.23','ECB'],[day,'CAD','EUR','0.9','Manual'],
+                [day,'CHF','CHF','2','Quicken'],[day,'CHF','',None,'Quicken'],
+                ['2001-01-02','USD','CAD','2','ECB']]
+        pair = lambda: list(exchange(rows,'USD','EUR',day,day))[0]
+        self.assertEqual(pair()[2],'ECB / Manual')
+        rows.append([day,'USD','CAD','1.23','ECB'])
+        self.assertEqual(pair()[2],'ECB / Manual')
+        rows.append([day,'USD','CAD','0.9','ECB'])
+        self.assertIsNone(pair()[1])
+        rows.append([day,'USD','EUR','1','Quicken'])
+        self.assertEqual(pair()[1],1)
+
+    def test_references_unknown_cash_currency_and_empty_positions(self):
+        book = read(BASIC).market
+        book.accounts['1'] = None
+        book.evidence = [dict(date='2001-01-01',measure='units',account_id='3')]*2
+        book.ledger['position_history']['rows'].append(['20','1','2001-01-01',None,None,'0',False])
+        book.ledger['position_history']['rows'].append(['21',None,'2001-01-01','1',None,'1',False])
+        book.positions['19'] = book.positions['18'] = book.positions['12']
+        for pid in ('18','19'):
+            book.ledger['position_history']['rows'].append([pid,'1','2001-01-01',None,None,'1',True])
+        results = book.query('balances',day='2001-01-01')['accounts']
+        self.assertEqual(results['3']['issues'],['Check reference'])
+        self.assertIsNone(results['1']['value'])
+        self.assertEqual(len(results['1']['positions']),2)
+        self.assertEqual(results['1']['issues'].count('Unpriced holdings'),1)
+        self.assertIn('Missing position',read().market.query('balances',day='2001-01-01')['accounts']['3']['issues'])
+
+    def test_empty_register_has_no_default_valuation_cutoff(self):
+        from q2.commands import reconcile_command
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'empty.q2'
+            native.create(path)
+            with redirect_stdout(StringIO()) as out:
+                reconcile_command([str(path),'--json'])
+            self.assertNotIn('valuation',json.loads(out.getvalue()))
 
     def test_split_never_reuses_pre_split_price(self):
         changes = HISTORY+"""

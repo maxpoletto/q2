@@ -69,7 +69,36 @@ function quoteTable(points,alternatives) {
     list.scrollTop = 0;
 }
 
-function fxUpdates(query,sidebar,refresh) {
+function listingControls(state, submit) {
+    const container = $('listing-state');
+    container.replaceChildren();
+    if (!state) return;
+    $('key-info').hidden = state.configured;
+    $('enable-listing').disabled = !state.configured;
+    for (const row of state.listings.filter(r=>r.security===$('instrument').value)) {
+        const busy = state.configured && (row.busy || row.pending);
+        const status = !row.enabled ? 'Paused' : !state.configured ? 'Key required' :
+            busy ? 'Updating…' : row.failures ? 'Check listing, coverage or quota' :
+            row.success ? 'Updated '+row.success.slice(0,10) : 'Awaiting a completed session';
+        container.append(element('p',[row.symbol,row.isin,row.unit,row.first,row.last,status,
+            row.newest && 'Latest close '+row.newest,
+            row.gap && 'Check gap from '+row.gap].filter(Boolean).join(' · ')));
+        function control(label,command) {
+            const button = element('button',label,'action');
+            button.onclick = ()=>submit('feed',{series:row.id,command});
+            container.append(button);
+        }
+        if (row.enabled) {
+            control('Pause listing','pause');
+            if (!busy && state.configured) control('Refresh listing','refresh');
+        } else {
+            if (state.configured) control('Resume listing','resume');
+            control('Detach listing','detach');
+        }
+    }
+}
+
+function updates(query,sidebar,refresh,onStatus) {
     const toggle = $('enable-history'), now = $('update-now');
     const status = $('update-status'), coverage = $('coverage');
     $('history').hidden = false;
@@ -80,6 +109,7 @@ function fxUpdates(query,sidebar,refresh) {
         try {
             const state = await query('updates',{command});
             if (token!==request) return;
+            onStatus(state);
             enabled = state.enabled;
             toggle.hidden = false;
             toggle.textContent = enabled ? 'Pause updates' : 'Enable ECB history';
@@ -96,13 +126,16 @@ function fxUpdates(query,sidebar,refresh) {
                     (s.gap?' · First missing rate '+s.gap:'')));
                 coverage.append(row);
             }
-            const version = JSON.stringify([state.rates,state.series.map(s=>s.success)]);
+            const active = state.configured ? state.listings.filter(r=>r.enabled) : [];
+            const running = busy || active.some(r=>r.busy || r.pending);
+            const version = JSON.stringify([state.rates,state.series.map(s=>s.success),
+                state.listings.map(r=>[r.id,r.success])]);
             if (previous!==version && (previous || state.rates.length)) {
                 sidebar.refreshRates(state.rates);
                 if ($('market').open) refresh();
             }
             previous = version;
-            if (enabled) timer = setTimeout(()=>check(),busy ? 750 : 60000);
+            if (enabled || active.length) timer = setTimeout(()=>check(),running ? 750 : 60000);
         } catch {
             status.textContent = 'Could not check the saved rate history.';
             if (enabled) timer = setTimeout(()=>check(),60000);
@@ -119,7 +152,7 @@ function charts(query,edit,sidebar) {
     const dialog = $('market'), kind = $('market-kind'), instrument = $('instrument');
     const base = $('fx-base'), target = $('fx-target');
     const from = $('market-from'), to = $('market-to');
-    let chart, securities, current = 0, manual = new Map();
+    let chart, securities, current = 0, manual = new Map(), state, lastInstrument;
     const priceDay = $('price-day'), undo = $('undo-price');
     priceDay.max = today;
     priceDay.onchange = () => {
@@ -133,6 +166,16 @@ function charts(query,edit,sidebar) {
         $('symbol-field').hidden = fx;
         $('pair').hidden = !fx;
         $('manual').hidden = !edit || fx || !security?.currency;
+        $('equity').hidden = $('manual').hidden;
+        if (instrument.value!==lastInstrument && security) {
+            lastInstrument = instrument.value;
+            $('equity').querySelector('form').reset();
+            $('feed-symbol').value = security.ticker || '';
+            $('feed-isin').value = security.isin || '';
+            $('feed-unit').replaceChildren(new Option(security.currency,security.currency));
+            if (security.currency==='GBP') $('feed-unit').add(new Option('GBX (pence)','GBX'));
+            listingControls(state,submit);
+        }
         $('watch').hidden = !edit || fx && Boolean(instrument.length);
         $('market-edit-message').textContent = '';
         manual.clear();
@@ -182,7 +225,10 @@ function charts(query,edit,sidebar) {
         from.value = to.value = '';
         refresh();
     }
-    const check = edit && fxUpdates(query,sidebar,refresh);
+    const check = edit && updates(query,sidebar,refresh,next=>{
+        state = next;
+        listingControls(state,submit);
+    });
     dialog.querySelector('button').onclick = () => dialog.close();
     dialog.onclose = () => { current++; chart?.destroy(); chart = null; };
     from.onchange = to.onchange = refresh;
@@ -190,6 +236,32 @@ function charts(query,edit,sidebar) {
     $('invert').onclick = () => {
         [base.value,target.value] = [target.value,base.value];
         refresh();
+    };
+    $('inventory').ontoggle = async () => {
+        if (!$('inventory').open) return;
+        try {
+            const catalog = await query('catalog');
+            const list = $('listed');
+            list.replaceChildren();
+            for (const option of instrument.options) {
+                const s = catalog.securities[option.value];
+                const button = element('button',option.textContent);
+                const coverage = s.newest ? s.oldest+' – '+s.newest : 'No closes';
+                button.append(element('small',[coverage,s.ambiguous && 'Shared ticker',
+                    !s.ticker && 'No ticker',!s.currency && 'No currency',
+                    s.unsupported && 'Review multiplier'].filter(Boolean).join(' · ')));
+                button.onclick = () => {
+                    $('inventory').open = false;
+                    kind.value = 'prices';
+                    instrument.value = option.value;
+                    reset();
+                    dialog.scrollTop = 0;
+                };
+                list.append(button);
+            }
+        } catch {
+            $('market-error').textContent = 'Could not read coverage.';
+        }
     };
     async function open(id) {
         try {
@@ -204,11 +276,13 @@ function charts(query,edit,sidebar) {
             target.value = catalog.currencies.includes('USD') && base.value !== 'USD' ? 'USD' :
                 catalog.currencies.find(c=>c!==base.value) || '';
             kind.value = symbols.length ? 'prices' : 'fx';
+            $('inventory').hidden = !symbols.length;
+            $('inventory').open = false;
             $('quotes').open = false;
             if (!dialog.open) dialog.showModal();
             if (check) check();
             priceDay.value = today;
-            $('manual').open = $('watch').open = false;
+            $('manual').open = $('watch').open = $('equity').open = false;
             reset();
         } catch {
             $('market-error').textContent = 'Could not load the market catalog.';
@@ -225,6 +299,8 @@ function charts(query,edit,sidebar) {
                 const added = Object.keys(catalog.securities).find(k=>!securities[k]);
                 $('watch').querySelector('form').reset();
                 if (dialog.open) await open(added);
+            } else if (action==='feed' || action==='listing') {
+                await check();
             } else if (dialog.open) reset();
         } catch (error) {
             $('market-edit-message').textContent = error.message;
@@ -236,6 +312,12 @@ function charts(query,edit,sidebar) {
         return submit('price',{security:instrument.value,day:priceDay.value,price});
     }
     undo.onclick = () => save(null);
+    $('equity').querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        submit('listing',{security:instrument.value,symbol:$('feed-symbol').value.trim().toUpperCase(),
+            isin:$('feed-isin').value.trim().toUpperCase(),unit:$('feed-unit').value,
+            first:$('feed-first').value,last:$('feed-last').value});
+    };
     $('manual').querySelector('form').onsubmit = e => {
         e.preventDefault();
         save($('price').value.trim());

@@ -138,3 +138,16 @@ class UpdateTests(unittest.TestCase):
         from q2 import edits
         edits.save(self.file,self.book.store[2],0,'watch',dict(name='Example',ticker='ABC',currency='CHF'))
         self.assertIn('CHF',[s['currency'] for s in self.updates.status()['series']])
+
+    def test_disjoint_publications_no_spurious_cross(self):
+        self.fetch.return_value = (['USD','CAD'],{'2001-01-02':'1.5,N/A','2001-01-03':'N/A,2'})
+        self.updates.configure('enable')
+        self.updates.run_once(NOW)
+        self.assertEqual(len(self.updates.status()['rates']),2)
+        self.assertEqual(self.book.query('fx',base='USD',target='CAD')['points'],[])
+
+    def test_loop_survives_file_in_use_and_stops_cleanly(self):
+        with patch.object(self.updates,'run_once',side_effect=OSError), \
+                patch.object(self.updates.wake,'wait',side_effect=lambda _: self.updates.stop.set()):
+            self.updates._loop()
+            self.assertTrue(self.updates.stop.is_set())

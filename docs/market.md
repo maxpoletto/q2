@@ -48,3 +48,30 @@ In a synthetic test with 500 series of 10,000 points each and no ledger,
 the version 3 file occupied 92 MiB. Opening and validating it took 1.0 s,
 reading a 10,000-point series took 26 ms and a verified backup took 8.3 s.
 Peak process memory was 311 MiB on Linux with temporary files in memory.
+
+## Optional security feed
+
+Each EODHD mapping has a symbol, exchange, security ID, currency, divisor
+and optional inclusive listing dates. A provider-specific security ID row
+holds the expected ISIN. A paused mapping still participates in valuation.
+Detaching changes its identifier namespace so both points and revisions
+survive but the mapping is inactive.
+
+The worker uses a server-side environment token and refuses HTTP redirects.
+Before each range request it verifies the exact exchange and code, asset
+type, unit and ISIN against [Search](https://eodhd.com/financial-apis/search-api-for-stocks-etfs-mutual-funds).
+The [EOD endpoint](https://eodhd.com/financial-apis/api-for-historical-data-and-volumes)
+returns date-ordered rows. Q2 requires positive representable
+[raw closes](https://eodhd.com/help/methodology), skips adjusted prices,
+and divides GBX by 100 for GBP holdings. Two values for a day in one
+response reject the batch. Different prices across sources produce a
+conflict unless a manual price resolves it.
+
+Request the overlap of ledger and listing dates, extending up to seven
+days before opening holdings for a prior close. Subsequent updates overlap
+the last checked interval by seven days and retry from the earliest
+suspected gap. Gaps over seven days are a heuristic. There is no exchange
+calendar or guarantee of uninterrupted coverage. The worker uses the
+previous UTC weekday for all markets. Authentication and quota errors
+defer automated requests for a day. Other failures use exponential backoff.
+The UI receives update times and status, never raw provider errors or keys.

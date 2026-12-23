@@ -295,6 +295,12 @@ dd { text-align: right; white-space: pre-line; }
 #market form button { white-space: nowrap; }
 #history p, #history .form-actions { margin: 10px 0; }
 #coverage small { display: block; }
+#equity .market-fields, #equity p { margin: 12px 0; }
+#equity .action { margin-right: 16px; }
+#listed { max-height: 36vh; overflow: auto; }
+#listed button { display: block; padding: 9px; width: 100%; text-align: left; border-bottom: 1px solid var(--line); }
+#listed button:hover { background: var(--mint); }
+#listed small { display: block; }
 #quote-rows { max-height: 24vh; overflow: auto; margin-top: 8px; }
 #quote-rows div { display: grid; grid-template-columns: 6.5em 1fr 1fr; gap: 10px;
     padding: 6px; border-bottom: 1px solid var(--line); font-size: 13px; }

@@ -8,7 +8,7 @@ from fractions import Fraction
 from itertools import groupby
 import re
 
-from . import history, reconcile
+from . import eod, history, reconcile
 from .quicken import decimal_value
 
 
@@ -125,6 +125,7 @@ class Market:
         with history.connect(*self.store) as db:
             request = copy(self)
             request.db = db
+            request.listings = eod.listings(db)
             if action in ('fx','balances','rates'):
                 end = args.get('day',args.get('end',date.today().isoformat()))
                 start = end if action=='rates' else args.get('start','0001-01-01')
@@ -151,13 +152,31 @@ class Market:
         if not all(isinstance(v,str) for v in args.values()):
             raise ValueError('Expected text')
         if action == 'catalog' and not args:
+            securities = {k:dict(s) for k,s in self.securities.items()}
+            for key,security in securities.items():
+                points = self.prices.get(key)
+                security.update(oldest=points[0][0] if points else None,newest=points[-1][0] if points else None)
             codes = set(self.accounts.values()) | {s['currency'] for s in self.securities.values()}
             if self.db:
+                for key,first,last in self.db.execute("""
+                        SELECT security_id,
+                           (SELECT min(day) FROM market_points WHERE series_id=s.id),
+                           (SELECT max(day) FROM market_points WHERE series_id=s.id)
+                        FROM market_series s WHERE provider='Manual' OR EXISTS (
+                            SELECT 1 FROM security_ids i
+                            WHERE i.security_id=s.security_id AND i.type='EODHD:'||s.id)
+                    """):
+                    if first:
+                        item = securities[str(key)]
+                        item['oldest'] = min(item['oldest'] or '9999-12-31',history.iso(first))
+                        item['newest'] = max(item['newest'] or '',history.iso(last))
+                for key,isin in self.db.execute("SELECT security_id,identifier FROM security_ids WHERE upper(type)='ISIN'"):
+                    securities[str(key)]['isin'] = isin
                 codes.add('EUR')
                 codes.update(r[0] for r in self.db.execute(
                     "SELECT currency FROM market_series WHERE provider='ECB'"))
             codes.update(code for row in self.quotes+self.rates for code in row[1:3])
-            return dict(start=self.start, securities=self.securities,
+            return dict(start=self.start, securities=securities,
                         currencies=sorted(c for c in codes if currency(c)))
         if action == 'balances' and set(args)=={'day'}:
             return self.balances(reconcile.cutoff(args['day']))
@@ -201,6 +220,10 @@ class Market:
             issues.append('Review units')
         if security.get('unsupported'):
             issues.append('Review price multiplier')
+        listings = [r for r in self.listings if str(r['security_id'])==key] if self.db else []
+        if listings and not any((r['first_day'] or 1)<=history.ordinal(day)<=
+                                (r['last_day'] or 3652059) for r in listings):
+            issues.append('Outside listing dates')
         if not currency(local):
             issues.append('Unknown listing currency')
         price = next(self.series(key,'0001-01-01',day,True),None)

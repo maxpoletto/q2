@@ -87,6 +87,9 @@ def save(path, uuid, revision, action, values):
         elif version == 3 and action in ('price','watch'):
             from . import history
             history.edit(db,action,values)
+        elif version == 3 and action in ('listing','feed'):
+            from . import eod
+            eod.edit(db,action,values)
         else:
             raise ValueError('Unknown operation')
         db.execute('UPDATE edit_state SET revision=revision+1')

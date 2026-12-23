@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not request.keys() <= {'action','security','day','base','target','start','end'}:
                     raise ValueError
                 return self.json_response(self.server.market.query(request.pop('action'),**request))
-            if request.get('action') not in ('account','link','unlink','rates','price','watch'):
+            if request.get('action') not in ('account','link','unlink','rates','price','watch','listing','feed'):
                 raise ValueError
             if request['action'] == 'rates':
                 if 'day' in request:
@@ -209,13 +209,13 @@ class RegisterServer(ThreadingHTTPServer):
                 settings = edits.save(self.file, self.uuid, revision, action, values)
             except edits.Conflict as exc:
                 data['settings'] = exc.args[0]
+                self.market.rates = data['settings']['rates']
                 self.snapshot = compressed(data)
                 raise
             data['settings'] = settings
-            if self.updates and action=='watch':
+            if self.updates and action in ('watch','listing','feed'):
                 self.updates.wake.set()
-            if self.market:
-                self.market.rates = settings['rates']
+            self.market.rates = settings['rates']
             self.snapshot = compressed(data)
             return settings
 

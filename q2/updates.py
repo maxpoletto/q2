@@ -6,7 +6,7 @@ from secrets import token_hex
 import sqlite3
 from threading import Event, Thread
 
-from . import history, rates
+from . import eod, history, rates, reconcile
 from .market import currency
 from .quicken import BackupError
 
@@ -21,6 +21,10 @@ class Updates:
     def __init__(self, book):
         self.store = book.store
         self.start = history.ordinal(book.start) if book.start else None
+        self.opening = {int(book.positions[r['position_id']]['security_id'])
+                        for r in reconcile.records(book.ledger,'position_history')
+                        if r['date']==book.start and r['units'] not in ('0',None)
+                        and book.positions[r['position_id']]['security_id']}
         self.wake = Event()
         self.stop = Event()
         self.worker = Thread(target=self._loop, daemon=True)
@@ -75,7 +79,9 @@ class Updates:
                             pending=row['retry_at']==0 and bool(row['enabled']))
                 series.append(item)
             rows = list(history.rates(db,'0001-01-01',now.date().isoformat(),latest=True))
-        return dict(enabled=any(s['enabled'] for s in series),series=series,rates=rows)
+            listings = eod.summary(eod.listings(db),self.start,now)
+        return dict(enabled=any(s['enabled'] for s in series),series=series,rates=rows,
+                    listings=listings,configured=eod.configured())
 
     def _claim(self, now, end, lease):
         stamp = int(now.timestamp())
@@ -91,6 +97,10 @@ class Updates:
             return due
 
     def run_once(self, now):
+        self._ecb(now)
+        eod.run(self.store,self.start,self.opening,now,self.stop)
+
+    def _ecb(self, now):
         end = publication_day(now)
         lease = token_hex(16)
         due = self._claim(now,end,lease)
