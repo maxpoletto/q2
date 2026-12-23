@@ -18,6 +18,7 @@ import webbrowser
 from . import commands, edits, fixed, rates
 from .quicken import BackupError
 from .snapshot import load
+from .updates import Updates
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {
@@ -106,7 +107,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/market':
                 if not self.server.market:
                     return self.send_error(403)
-                if 'self' in request:
+                if request.get('action') == 'updates':
+                    updates = self.server.updates
+                    if not updates:
+                        return self.send_error(403)
+                    if set(request)=={'action','command'}:
+                        updates.configure(request['command'])
+                    elif set(request)!={'action'}:
+                        raise ValueError
+                    return self.json_response(updates.status())
+                if not request.keys() <= {'action','security','day','base','target','start','end'}:
                     raise ValueError
                 return self.json_response(self.server.market.query(request.pop('action'),**request))
             if request.get('action') not in ('account','link','unlink','rates','price','watch'):
@@ -168,6 +178,14 @@ class RegisterServer(ThreadingHTTPServer):
         self.host = f"127.0.0.1:{self.server_port}"
         self.origin = "http://" + self.host
         self.url = self.origin + "/#" + token
+        self.updates = Updates(self.market) if self.file and self.market and self.market.store else None
+        if self.updates:
+            self.updates.start_worker()
+
+    def server_close(self):
+        if getattr(self,'updates',None):
+            self.updates.close()
+        super().server_close()
 
     def save(self, request):
         with self.lock:
@@ -194,6 +212,8 @@ class RegisterServer(ThreadingHTTPServer):
                 self.snapshot = compressed(data)
                 raise
             data['settings'] = settings
+            if self.updates and action=='watch':
+                self.updates.wake.set()
             if self.market:
                 self.market.rates = settings['rates']
             self.snapshot = compressed(data)

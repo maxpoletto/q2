@@ -24,6 +24,11 @@ def fixture_history(day):
     assert day == '2001-01-03'
     return [(day,'USD',167,2)]
 rates.fetch_on = fixture_history
+from functools import lru_cache
+@lru_cache(maxsize=1)
+def archive(today):
+    return ['USD','CAD','GBP'],{'2001-01-02':'1.5,1.2,0.75','2001-01-03':'1.67,1.6,0.78'}
+rates.history = archive
 changes = """
     UPDATE ZACCOUNT SET ZTYPENAME='CHECKING', ZACTIVE=1;
     UPDATE ZACCOUNT SET ZTYPENAME='BROKERAGENORMAL' WHERE Z_PK=3;
@@ -51,7 +56,7 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank', 'edits','market'):
+if sys.argv[1] in ('native', 'blank', 'edits','market','cached'):
     import signal
     signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
@@ -66,7 +71,7 @@ if sys.argv[1] in ('native', 'blank', 'edits','market'):
                 INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
                     VALUES (31,18,86400,920.5),(32,18,259200,962);
                 """
-            if sys.argv[1] == 'edits':
+            if sys.argv[1] in ('edits','cached'):
                 changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
             native.import_file(src, path)
@@ -199,6 +204,11 @@ async function run(browser, mode) {
             await page.locator('#market-last').getByText(/1.25 USD/).waitFor();
             await button('Invert pair').click();
             await page.locator('#market-last').getByText(/0.8 EUR/).waitFor();
+            await page.locator('#history summary').click();
+            await button('Enable ECB history').click();
+            await page.locator('#market-last').getByText(/0.59880239/).waitFor();
+            await button('Pause updates').click();
+            await button('Enable ECB history').waitFor();
             await page.setViewportSize({width:375,height:710});
             assert.ok(await page.locator('#market').evaluate(el => el.scrollWidth <= el.clientWidth));
             await key('Escape');
@@ -214,6 +224,19 @@ async function run(browser, mode) {
             await button('Review movements').click();
             assert.equal(await page.locator('#as-of').inputValue(),'2001-01-01');
             assert.ok(await page.locator('#results details[open] details[open]').count());
+        } else if (mode === 'cached') {
+            await button('Market data').click();
+            await page.locator('#history summary').click();
+            await button('Enable ECB history').click();
+            await page.locator('#coverage').getByText(/USD.*2001-01-03/).waitFor();
+            await key('Escape');
+            await page.locator('#groups [data-id="1"]').click();
+            await page.locator('tbody button[data-id="4"]').click();
+            await page.locator('#details section').filter({hasText:'Unresolved'}).getByText('Find transfer').click();
+            await page.locator('#target-name').fill('Invest');
+            await page.locator('#match-info').getByText(/5.0100 USD.*ECB.*2001-01-03/).waitFor();
+            assert.ok(!await button('Look up ECB rate').isVisible());
+            assert.ok(!requests.some(x=>x.endsWith('/settings')));
         } else if (mode === 'edits') {
             const choices = () => page.locator('#reporting option').allTextContents();
             const accountCurrencies = ['By currency','EUR','GBP','USD'];
@@ -253,6 +276,7 @@ async function run(browser, mode) {
             await page.locator('tbody button[data-id="4"]').click();
             const split = page.locator('#details section').filter({hasText:'No linked transaction'});
             await split.getByText('Find transfer').click();
+            await page.locator('#transfer-editor').waitFor();
             assert.equal(await page.locator('#target-account').inputValue(),'2');
             assert.equal(await page.locator('#candidates input').count(),2);
             await page.setViewportSize({width:375,height:700});
@@ -700,7 +724,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['market','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

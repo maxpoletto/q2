@@ -92,3 +92,18 @@ def fetch_on(day):
         return []
     pairs = zip(codes, days[day].split(','), strict=True)
     return _rows(day, ((code,value) for code,value in pairs if value != 'N/A'))
+
+
+def interval(start, end, wanted):
+    """Include one preceding publication to price an opening weekend."""
+    codes,days = history(date.today().isoformat())
+    earlier = max((day for day in days if day<start),default=start)
+    publications = {}
+    for day,values in sorted(days.items()):
+        if earlier <= day <= end:
+            pairs = zip(codes,values.split(','),strict=True)
+            table = _rows(day, ((code,value) for code,value in pairs if value!='N/A'))
+            publications[day] = {code:(n,scale) for _,code,n,scale in table if code in wanted}
+    if not publications:
+        raise ValueError('No publications for this interval')
+    return publications

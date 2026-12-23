@@ -37,7 +37,7 @@ Python with a fixed URL, an eight-second timeout and a 64 KiB response
 limit. No user-supplied destination, currency list or file data enters
 the request. Validate the whole table before saving exact coefficients
 by date and currency. For read-only sources the server updates only the
-in-memory snapshot. No background task refreshes rates.
+in-memory snapshot.
 
 The transfer finder can request one date via the same authenticated rate
 operation. Q2 downloads the fixed [ECB historical CSV archive](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
@@ -45,6 +45,11 @@ and caches it in memory for the current day. The archive is limited to
 4 MiB compressed and 8 MiB expanded. The date stays local. Only the selected
 day's rates enter the register and its saved settings. A missing publication
 leaves existing rates unchanged.
+
+Version 3 supports an opt-in [history worker](market.md) using those
+same fixed URLs. The browser requests coverage and current rates via
+`/market`. Opening the transfer finder queries the local cache for the
+exact source day. The user can still request an explicit lookup.
 
 The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
 repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged

@@ -152,7 +152,7 @@ function register(model, data, save) {
     document.querySelector('.readonly').hidden = data.settings?.version >= 2;
     const queryMarket = (action, fields) => save(action, fields, undefined, '/market');
     const sidebar = accountList(model, data, filters, refresh, edit, queryMarket);
-    const transfer = transferEditor(model,data,edit);
+    const transfer = transferEditor(model,data,edit,queryMarket);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
     const review = reconciliation(data, model, show);
     marketView(model, queryMarket, sidebar, review, data.settings?.version >= 3 ? edit : null);

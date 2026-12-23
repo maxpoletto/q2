@@ -42,7 +42,7 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
     return {matches,rate,expected};
 }
 
-export function transferEditor(model,data,edit) {
+export function transferEditor(model,data,edit,query) {
     const dialog = $('transfer-editor');
     const form = dialog.querySelector('form');
     const account = $('target-account');
@@ -54,7 +54,7 @@ export function transferEditor(model,data,edit) {
     const message = $('transfer-message');
     const lookup = $('lookup-rate');
     const editable = data.settings?.version >= 2;
-    let source, refresh, busy = false;
+    let source, refresh, busy = false, local = null;
     const destination = () => model.accounts.get(account.value);
 
     function find() {
@@ -68,7 +68,7 @@ export function transferEditor(model,data,edit) {
         lookup.hidden = true;
         info.textContent = target ? '' : 'Choose the other account.';
         if (!target) return;
-        const quotes = data.quotes.rows.concat(data.settings?.rates || []);
+        const quotes = data.quotes.rows.concat(local || data.settings?.rates || []);
         const {matches,rate,expected} = candidates(model,source,target.id,quotes,
             dates.value === 'all' ? Infinity : Number(dates.value),
             tolerance.value === 'all' ? Infinity : Number(tolerance.value));
@@ -80,7 +80,7 @@ export function transferEditor(model,data,edit) {
                 ? 'Conflicting rates for ' + day : 'No rate for ' + day;
             info.textContent = reason + '. Showing all opposing amounts in range.';
             lookup.hidden = !day || day < '1999-01-04' || day > new Date().toISOString().slice(0,10)
-                || data.settings?.rates.some(q => q[0] === day);
+                || (local || data.settings?.rates)?.some(q => q[0] === day);
         } else {
             info.textContent = 'Estimate ' + amountText(rounded(expected,4)) + ' ' + target.currency +
                 ' · 1 ' + row.currency + ' = ' + rounded(rate.value,8) + ' ' + target.currency +
@@ -144,6 +144,7 @@ export function transferEditor(model,data,edit) {
         lookup.textContent = 'Looking up rate…';
         try {
             await edit('rates',{day});
+            local = null;
             find();
         } catch (error) {
             $('match-info').textContent = error.message + ' Showing all opposing amounts in range.';
@@ -173,13 +174,23 @@ export function transferEditor(model,data,edit) {
             form.inert = busy = false;
         }
     };
-    return (entry,redraw) => {
+    return async (entry,redraw) => {
         source = entry;
         refresh = redraw;
         form.reset();
         lookup.hidden = true;
         results.replaceChildren();
         const row = model.register.get(entry.transaction_id);
+        local = null;
+        if (!entry.manual && data.settings?.version>=3 && row.entered_date) {
+            try {
+                const result = await query('rates',{day:row.entered_date});
+                if (entry!==source) return;
+                local = result.rows;
+            } catch {
+                // The register still offers manual review if the local cache is unavailable.
+            }
+        }
         $('transfer-origin').textContent = [row.account.name,row.entered_date,row.title,
             amountText(entry.amount) + ' ' + row.currency].filter(Boolean).join(' · ');
         $('transfer-title').textContent = entry.manual ? 'Unlink transfer' : 'Find transfer';

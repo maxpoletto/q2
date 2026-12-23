@@ -125,6 +125,18 @@ class Market:
         with history.connect(*self.store) as db:
             request = copy(self)
             request.db = db
+            if action in ('fx','balances','rates'):
+                end = args.get('day',args.get('end',date.today().isoformat()))
+                start = end if action=='rates' else args.get('start','0001-01-01')
+                if not isinstance(end,str) or not isinstance(start,str):
+                    raise ValueError('Expected dates')
+                codes = None
+                if action=='fx':
+                    codes = [args.get('base'),args.get('target')]
+                    codes.extend(c for row in self.quotes+self.rates for c in row[1:3])
+                cached = list(history.rates(db,start,end,latest=action=='balances',codes=codes))
+                known = {(r[0],r[2]) for r in cached}
+                request.rates = [r for r in self.rates if (r[0],r[2]) not in known]+cached
             if action in ('catalog','prices'):
                 request.securities = {k:dict(s) for k,s in self.securities.items()}
                 symbols = Counter()
@@ -140,11 +152,18 @@ class Market:
             raise ValueError('Expected text')
         if action == 'catalog' and not args:
             codes = set(self.accounts.values()) | {s['currency'] for s in self.securities.values()}
+            if self.db:
+                codes.add('EUR')
+                codes.update(r[0] for r in self.db.execute(
+                    "SELECT currency FROM market_series WHERE provider='ECB'"))
             codes.update(code for row in self.quotes+self.rates for code in row[1:3])
             return dict(start=self.start, securities=self.securities,
                         currencies=sorted(c for c in codes if currency(c)))
         if action == 'balances' and set(args)=={'day'}:
             return self.balances(reconcile.cutoff(args['day']))
+        if action == 'rates' and set(args)=={'day'}:
+            day = reconcile.cutoff(args['day'])
+            return dict(rows=[r for r in self.rates if r[0]==day])
         start = reconcile.cutoff(args.pop('start','0001-01-01'))
         end = reconcile.cutoff(args.pop('end',date.today().isoformat()))
         if start > end:

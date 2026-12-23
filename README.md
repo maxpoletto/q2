@@ -136,6 +136,12 @@ outside Q2's scope, so retain it too.
   rate date used. Check individual dates in the breakdown. Version 2 and 3
   files save the rates for offline use and backups.
   Other sources keep them for the current server session.
+- For automatic updates in version 3, open **Market data → ECB exchange
+  rate history → Enable ECB history**. This downloads public tables,
+  keeps observations for currencies in the file, and checks again on
+  startup and daily while running. Inspect coverage, **Refresh now** or
+  **Pause updates** there. Pausing preserves saved history. Only published
+  rates are available. A currency or a date can be missing.
 - In a version 2 or 3 Q2 file, select an account and use the cog beside its
   title. Rename it or choose a different group, including **New group…**.
   Save applies to this file and its future backups. Empty groups disappear
@@ -182,8 +188,8 @@ outside Q2's scope, so retain it too.
   a comparison to inspect the movements behind it. Expand accounts and
   securities for lot details.
 
-The register loads once. Only an explicit rate refresh or lookup contacts an
-external service. See the [local server
+The register loads once. External requests require a manual lookup, a
+refresh or enabling daily updates. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
 
 ## Search the register

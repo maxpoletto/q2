@@ -249,6 +249,17 @@
         </form>
       </details>
       <p id="market-edit-message" role="status"></p>
+      <details id="history" hidden>
+        <summary>ECB exchange rate history</summary>
+        <p class="muted">Download public ECB tables and save daily rates for account and security
+          currencies. No account details or currency list leave Q2.</p>
+        <div class="form-actions">
+          <button id="update-now" class="outline" hidden>Refresh now</button>
+          <button id="enable-history" class="primary" hidden>Enable ECB history</button>
+        </div>
+        <div id="coverage"></div>
+        <p id="update-status" role="status"></p>
+      </details>
     </section>
   </dialog>
   <dialog id="valuation" class="settings wide" aria-labelledby="value-title">

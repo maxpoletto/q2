@@ -69,7 +69,53 @@ function quoteTable(points,alternatives) {
     list.scrollTop = 0;
 }
 
-function charts(query,edit,today) {
+function fxUpdates(query,sidebar,refresh) {
+    const toggle = $('enable-history'), now = $('update-now');
+    const status = $('update-status'), coverage = $('coverage');
+    $('history').hidden = false;
+    let timer, previous, enabled, request = 0;
+    async function check(command) {
+        const token = ++request;
+        clearTimeout(timer);
+        try {
+            const state = await query('updates',{command});
+            if (token!==request) return;
+            enabled = state.enabled;
+            toggle.hidden = false;
+            toggle.textContent = enabled ? 'Pause updates' : 'Enable ECB history';
+            now.hidden = !enabled;
+            const busy = state.series.some(r=>r.busy || r.pending);
+            now.disabled = busy;
+            status.textContent = busy ? 'Updating rates…' :
+                enabled && state.series.some(r=>r.failures) ? 'Refresh failed. Saved rates are still available.' :
+                enabled ? 'Daily updates on' : 'Automatic updates off';
+            coverage.replaceChildren();
+            for (const s of state.series) {
+                const row = element('p',s.currency+' · '+(s.newest?s.oldest+' – '+s.newest:'No observations'));
+                if (s.success) row.append(element('small','Last checked '+s.success.slice(0,10)+
+                    (s.gap?' · First missing rate '+s.gap:'')));
+                coverage.append(row);
+            }
+            const version = JSON.stringify([state.rates,state.series.map(s=>s.success)]);
+            if (previous!==version && (previous || state.rates.length)) {
+                sidebar.refreshRates(state.rates);
+                if ($('market').open) refresh();
+            }
+            previous = version;
+            if (enabled) timer = setTimeout(()=>check(),busy ? 750 : 60000);
+        } catch {
+            status.textContent = 'Could not check the saved rate history.';
+            if (enabled) timer = setTimeout(()=>check(),60000);
+        }
+    }
+    toggle.onclick = () => check(enabled?'pause':'enable');
+    now.onclick = () => check('refresh');
+    check();
+    return check;
+}
+
+function charts(query,edit,sidebar) {
+    const today = sidebar.day;
     const dialog = $('market'), kind = $('market-kind'), instrument = $('instrument');
     const base = $('fx-base'), target = $('fx-target');
     const from = $('market-from'), to = $('market-to');
@@ -136,6 +182,7 @@ function charts(query,edit,today) {
         from.value = to.value = '';
         refresh();
     }
+    const check = edit && fxUpdates(query,sidebar,refresh);
     dialog.querySelector('button').onclick = () => dialog.close();
     dialog.onclose = () => { current++; chart?.destroy(); chart = null; };
     from.onchange = to.onchange = refresh;
@@ -159,6 +206,7 @@ function charts(query,edit,today) {
             kind.value = symbols.length ? 'prices' : 'fx';
             $('quotes').open = false;
             if (!dialog.open) dialog.showModal();
+            if (check) check();
             priceDay.value = today;
             $('manual').open = $('watch').open = false;
             reset();
@@ -201,7 +249,7 @@ function charts(query,edit,today) {
 }
 
 export function marketView(model, query, sidebar, review, edit) {
-    const open = charts(query,edit,sidebar.day);
+    const open = charts(query,edit,sidebar);
     $('markets').onclick = () => open();
     const dialog = $('valuation'), day = $('value-date'), lines = $('value-lines');
     let account, request = 0;

@@ -24,3 +24,27 @@ Missing FX leaves the local amount visible. An incomplete account has
 no value. Its holdings field sums only known contributions. After seven
 calendar days without a new price or required FX publication the value
 is marked stale. This is a review threshold, independent of market calendars.
+
+## ECB updates
+
+The worker checks enabled series on start and every ten minutes. It uses
+16:00 UTC on weekdays as a conservative cutoff after the usual
+[ECB publication window](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
+One daily table covers a single new day. Longer intervals use the public
+ZIP with a seven-day overlap, starting at the first ledger date or the
+start of the archive, whichever is later. Include the previous publication
+for an opening holiday. The earliest missing currency within a publication
+is retried on subsequent archive checks. Holidays have no publication.
+
+Each enabled series keeps the checked interval, success time, first gap
+and retry state. An expiring lease serializes workers across processes.
+The network request runs outside the transaction. Pause cancels the lease.
+On failure the prior values survive and retries back off from five minutes
+to six hours. The worker merges validated batches independently of the
+settings revision. Browsers poll coverage and retrieve the latest common
+rate dates for totals. Browsing a chart requests only the selected range.
+
+In a synthetic test with 500 series of 10,000 points each and no ledger,
+the version 3 file occupied 92 MiB. Opening and validating it took 1.0 s,
+reading a 10,000-point series took 26 ms and a verified backup took 8.3 s.
+Peak process memory was 311 MiB on Linux with temporary files in memory.

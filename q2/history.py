@@ -48,6 +48,9 @@ def edit(db, action, fields):
         if not name or not ticker or not re.fullmatch('[A-Z]{3}',code or ''):
             raise ValueError('Expected a listing and currency')
         db.execute('INSERT INTO securities(name,ticker,currency) VALUES (?,?,?)',(name,ticker,code))
+        if code!='EUR' and db.execute("SELECT 1 FROM market_series WHERE provider='ECB' AND enabled").fetchone():
+            db.execute("""INSERT OR IGNORE INTO market_series(provider,currency,enabled,retry_at)
+                          VALUES('ECB',?,1,0)""",(code,))
         return
     if action != 'price' or set(fields)!={'security','day','price'}:
         raise ValueError('Invalid market fields')
@@ -86,3 +89,34 @@ def prices(db, key, start, end, latest):
                 SELECT day,value,scale FROM market_points
                 WHERE series_id=? AND day BETWEEN ? AND ?""" + limit,(series,ordinal(start),ordinal(end))):
             yield iso(day),fixed.display(value,scale+(2 if divisor==100 else 0)),provider
+
+
+def rates(db, start, end, *, latest=False, codes=None):
+    """Project a range or just the newest common publications for the sidebar."""
+    series = {code:key for code,key in db.execute(
+        "SELECT currency,id FROM market_series WHERE provider='ECB'") if codes is None or code in codes}
+    low,high = ordinal(start),ordinal(end)
+    days = set()
+    if latest:
+        last = {}
+        for code,key in series.items():
+            day, = db.execute('SELECT max(day) FROM market_points WHERE series_id=? AND day<=?',
+                              (key,high)).fetchone()
+            if day:
+                days.add(day)
+                for other,previous in last.items():
+                    if previous != day:
+                        common, = db.execute("""
+                            SELECT max(a.day) FROM market_points a JOIN market_points b ON b.day=a.day
+                            WHERE a.series_id=? AND b.series_id=? AND a.day<=?
+                        """,(key,other,min(previous,day))).fetchone()
+                        if common:
+                            days.add(common)
+                last[key] = day
+    ranges = [(d,d) for d in sorted(days)] if latest else [(low,high)]
+    for first,final in ranges:
+        for code,key in series.items():
+            for day,n,scale in db.execute("""
+                    SELECT day,value,scale FROM market_points WHERE series_id=? AND day BETWEEN ? AND ?
+                """,(key,first,final)):
+                yield [iso(day),'EUR',code,fixed.display(n,scale),'ECB']

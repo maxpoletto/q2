@@ -175,9 +175,11 @@ export function accountList(model, data, filters, refresh, edit, query) {
     for (const code of [...currencies].sort()) reporting.add(new Option(code,code));
     const preferred = preference('q2.currency', '');
     reporting.value = currencies.has(preferred) ? preferred : '';
-    let rates;
+    let rates, history = [];
     function updateRates() {
-        const rows = data.quotes.rows.concat(data.settings?.rates || []);
+        const stored = new Set(history.map(row=>row[0]+row[2]));
+        const saved = (data.settings?.rates || []).filter(row=>!stored.has(row[0]+row[2]));
+        const rows = data.quotes.rows.concat(saved,history);
         rates = ratesAt(rows,day);
     }
     updateRates();
@@ -349,7 +351,8 @@ export function accountList(model, data, filters, refresh, edit, query) {
     }
     return {
         toggle, reveal, render, day,
-        refreshRates() {
+        refreshRates(rows=history) {
+            history = rows;
             updateRates();
             return updateValues();
         },
