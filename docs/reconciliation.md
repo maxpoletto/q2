@@ -26,8 +26,10 @@ Use the dated state for historical units and remaining recorded basis.
 The current lot snapshot is only a check on its own effective date.
 
 A separate calculation replays signed register units and explicit split
-ratios. Security-level split records prompt review and never multiply units
-a second time. The first divergent transaction is flagged once per period
+ratios. The [split calendar](market.md) matches security-level split records
+to register splits without changing units a second time. An unmatched
+security split on a nonzero position prompts review.
+The first divergent transaction is flagged once per period
 of disagreement. Unknown actions and placeholder adjustments remain visible.
 These checks test consistency inside the source. They don't reconstruct
 tax basis independently.

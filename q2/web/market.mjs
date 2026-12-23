@@ -179,7 +179,7 @@ function charts(query,edit,sidebar) {
         manual.clear();
         undo.hidden = true;
         $('market-last').textContent = $('market-note').textContent = $('market-error').textContent = '';
-        $('quotes').hidden = $('plot').hidden = true;
+        $('quotes').hidden = $('plot').hidden = $('split-options').hidden = true;
         chart?.destroy();
         chart = null;
         if (fx ? !base.value || !target.value || base.value === target.value : !security) {
@@ -196,25 +196,30 @@ function charts(query,edit,sidebar) {
         const unit = fx ? base.value : security.ticker || security.name || 'unit';
         const code = fx ? target.value : security.currency || '(unknown currency)';
         try {
-            const {points,alternatives} = await query(kind.value,fields);
+            const {points,alternatives,splits=[],adjusted=[]} = await query(kind.value,fields);
             if (request !== current) return;
-            const last = points.at(-1);
+            $('split-options').hidden = !splits.length;
+            $('split-dates').textContent = splits.map(([d,n,m])=>
+                (n ? n+' for '+m : 'Unresolved split')+' · '+d).join(' / ');
+            const adjust = splits.length && $('adjust-splits').checked;
+            const series = adjust ? points.map(([date,,source],i)=>[date,adjusted[i],source]) : points;
+            const last = series.at(-1);
             manual = new Map(points.filter(r=>r[2]==='Manual').map(([d,v])=>[d,v]));
             priceDay.onchange();
             const label = '1 '+unit+' in '+code;
             const note = !fx && security.ambiguous ? ' · Shared ticker, check the listing' : '';
             $('market-last').textContent = !last ? 'No observations' :
-                last[1] ? '1 '+unit+' = '+last[1]+' '+code : 'Conflicting quotes';
+                last[1] ? '1 '+unit+' = '+last[1]+' '+code : 'Review quotes or splits';
             $('market-note').textContent = (last ? last[0]+' · '+last[2] : label)+note;
             if (!last) return;
             $('quotes').hidden = false;
             $('quote-count').textContent = points.length+' observation'+(points.length===1?'':'s')+
-                ' · '+points[0][0]+' – '+last[0];
+                ' · '+points[0][0]+' – '+last[0]+(adjust ? ' · As traded' : '');
             quoteTable(points,alternatives);
             await import('./chart.umd.js');
             if (request !== current) return;
             $('plot').hidden = false;
-            chart = plot(points,label);
+            chart = plot(series,label);
         } catch {
             if (request === current) $('market-error').textContent = 'Could not display this series.';
         }
@@ -229,7 +234,7 @@ function charts(query,edit,sidebar) {
     });
     dialog.querySelector('button').onclick = () => dialog.close();
     dialog.onclose = () => { current++; chart?.destroy(); chart = null; };
-    from.onchange = to.onchange = refresh;
+    from.onchange = to.onchange = $('adjust-splits').onchange = refresh;
     kind.onchange = instrument.onchange = base.onchange = target.onchange = $('market-reset').onclick = reset;
     $('invert').onclick = () => {
         [base.value,target.value] = [target.value,base.value];
@@ -365,6 +370,8 @@ export function marketView(model, query, sidebar, review, edit) {
                 row.append(element('p','Lot units '+amountText(p.units,0)+' · Register units '+amountText(p.register,0)));
                 if (p.price_day) row.append(element('p',[amountText(p.price,0)+' '+(p.currency || ''),
                     p.price_day,p.source].join(' · ')));
+                if (p.raw_price) row.append(element('p','Adjusted for split · As traded '+
+                    amountText(p.raw_price,0)+' '+p.currency));
                 if (p.fx) row.append(element('p','1 '+p.currency+' = '+p.fx+' '+code+' · '+p.fx_source+' · '+p.fx_day));
                 if (p.stale) row.append(element('p','Stale price or FX rate','issue'));
                 if (p.local && !p.value) row.append(element('p','Excluded '+money(p.local,p.currency),'issue'));

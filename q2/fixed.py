@@ -49,3 +49,8 @@ def display(number, scale):
     if scale:
         digits = (digits[:-scale] + '.' + digits[-scale:]).rstrip('0').rstrip('.')
     return ('-' if number < 0 else '') + digits
+
+
+def decimal(number):
+    """Display an exact ratio to 18 places. Never feed this back into a total."""
+    return display(round(number * 10**18),18)

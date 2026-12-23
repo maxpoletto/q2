@@ -82,6 +82,8 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached'):
                 changes += BASIC + """
                 INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
                     VALUES (31,18,86400,920.5),(32,18,259200,962);
+                INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
+                    VALUES (80,18,172800,2,1);
                 """
             if sys.argv[1] in ('edits','cached'):
                 changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
@@ -204,6 +206,11 @@ async function run(browser, mode) {
             await page.locator('#market-last').getByText(/962 CAD/).waitFor();
             await page.locator('#plot canvas').waitFor();
             assert.equal(await page.evaluate(() => Chart.getChart('series').data.datasets[0].data.length),3);
+            const chartFirst = () => page.evaluate(()=>Chart.getChart('series')?.data.datasets[0].data[0].y);
+            assert.equal(await chartFirst(),477);
+            await page.getByText(/2 for 1 · 2001-01-03/).waitFor();
+            await page.locator('#adjust-splits').uncheck();
+            await page.waitForFunction(()=>Chart.getChart('series')?.data.datasets[0].data[0].y===954);
             await page.locator('#market-from').fill('2001-01-02');
             await page.locator('#quote-count').getByText(/2 observations/).waitFor();
             await page.locator('#quote-count').click();

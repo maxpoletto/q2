@@ -115,6 +115,9 @@ outside Q2's scope, so retain it too.
   Choose **Exchange rate** to chart a pair or invert it. Dates filter the
   series independently of the register. Expand **observations** to read
   exact closes, displayed exchange rates, dates and sources.
+  Price charts adjust older closes for stock splits through the chart's
+  end date. Clear **Adjust chart for splits** to see prices as traded.
+  The observations list always shows the original price basis.
   **Security coverage** lists the first and last observations and flags
   ambiguous symbols or missing details.
 - Click a group heading to fold or expand it. IRA, Roth IRA, 401(k) and

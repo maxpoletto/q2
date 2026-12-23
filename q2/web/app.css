@@ -290,6 +290,9 @@ dd { text-align: right; white-space: pre-line; }
 #market-note, #value-lines p { font-size: 13px; }
 #plot { height: clamp(170px,32vh,320px); position: relative; overflow: hidden; }
 #series { max-width: 100%; }
+#split-options label { display: flex; align-items: center; }
+#split-options input { width: auto; accent-color: var(--primary); }
+#split-options small { display: block; margin-top: 4px; }
 #market summary { cursor: pointer; color: var(--primary); font-weight: 600; }
 #market form { margin: 12px 0; }
 #market form button { white-space: nowrap; }

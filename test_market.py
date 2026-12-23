@@ -24,6 +24,18 @@ FX = """
         (2,'EUR','CAD',0,1.50,0,0),(3,'EUR','CAD',86400,2,0,0);
 """
 
+WEEKEND = HISTORY+"""
+    UPDATE ZTRANSACTION SET ZENTEREDDATE=345600,ZNUMERATOR=20 WHERE Z_PK=112;
+    UPDATE ZLOTMOD SET ZTRANSACTIONDATE=345600,ZAFTERUNITS=ZAFTERUNITS*10,
+        ZAFTERPOSITIONUNITS=3.4691356 WHERE ZTRANSACTION=112;
+    UPDATE ZLOTMOD SET ZAFTERUNITS=2.4691356 WHERE Z_PK=20;
+    UPDATE ZLOT SET ZLATESTTRANSACTIONDATE=345600,
+        ZLATESTUNITS=CASE Z_PK WHEN 14 THEN 2.4691356 ELSE 1 END;
+    UPDATE ZSECURITYSPLIT SET ZSPLITDATE=604800,ZNUMERATOR=1,ZDENOMINATOR=0.05;
+    INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
+        VALUES(33,11,259200,2255.34),(34,11,345600,2255.34),(35,11,950400,108.36);
+"""
+
 
 def value(account):
     return Fraction(*map(int,account['value']))
@@ -105,13 +117,67 @@ class ValuationTests(unittest.TestCase):
                 reconcile_command([str(path),'--json'])
             self.assertNotIn('valuation',json.loads(out.getvalue()))
 
-    def test_split_never_reuses_pre_split_price(self):
+    def test_split_never_reuses_unadjusted_pre_split_price(self):
         changes = HISTORY+"""
             INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
               VALUES (23,11,86400,200),(24,11,172800,100);
         """
         self.assertEqual(value(self.query(changes,'2001-01-02')),value(self.query(changes,'2001-01-03')))
-        self.assertIsNone(self.query(HISTORY,'2001-01-03')['value'])
+        self.assertEqual(value(self.query(HISTORY,'2001-01-02')),value(self.query(HISTORY,'2001-01-03')))
+
+    def test_friday_lot_split_and_monday_market_date(self):
+        book = read(BASIC+WEEKEND).market
+        def result(day):
+            return book.query('balances',day='2001-01-'+day)['accounts']['3']
+        before = value(result('04'))
+        for day in ('05','06','07','08','09'):
+            with self.subTest(day=day):
+                account = result(day)
+                self.assertEqual(value(account),before)
+                position, = account['positions']
+                self.assertEqual(position['price'],'112.767')
+                self.assertEqual(position['units'],'3.4691356')
+                self.assertEqual(position['raw_price'],'2255.34')
+        self.assertEqual(result('12')['positions'][0]['price'],'108.36')
+        series = book.query('prices',security='11')
+        self.assertEqual(series['points'][-2][1],'2255.34')
+        self.assertEqual(series['adjusted'][-2:],['112.767','108.36'])
+        self.assertEqual(series['splits'],[['2001-01-08','20','1']])
+        self.assertEqual(book.query('prices',security='11',end='2001-01-07')['splits'],[])
+
+    def test_adjusted_prices_without_a_holding_and_duplicate_reverse_splits(self):
+        book = read(BASIC+"""
+            INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
+            VALUES (41,18,86400,2,1),(42,18,86400,1,0.5),(43,18,172800,1,4),
+                   (44,18,259200,1,1),(45,18,345600,0,1);
+        """).market
+        series = book.query('prices',security='18',end='2001-01-04')
+        self.assertEqual(series['adjusted'],['1908'])
+        self.assertEqual(len(series['splits']),2)
+        self.assertEqual(book.query('prices',security='18')['adjusted'],[None])
+
+    def test_ambiguous_or_mismatched_splits_need_review(self):
+        for sql in ['UPDATE ZSECURITYSPLIT SET ZNUMERATOR=2',
+                    'UPDATE ZSECURITYSPLIT SET ZSPLITDATE=691200',
+                    'UPDATE ZSECURITYSPLIT SET ZDENOMINATOR=0',
+                    '''INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
+                       VALUES(40,11,604800,2,1)''']:
+            self.assertIsNone(self.query(WEEKEND+sql,'2001-01-12')['value'])
+
+    def test_uncorroborated_or_duplicate_entries_cannot_reprice_a_close(self):
+        conflict = WEEKEND+'UPDATE ZSECURITYSPLIT SET ZNUMERATOR=2'
+        self.assertIsNone(self.query(conflict,'2001-01-05')['value'])
+        for change in [
+            'DELETE FROM ZSECURITYSPLIT',
+            """INSERT INTO ZTRANSACTION
+                (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZORDERID,ZAMOUNT,ZTYPE,ZPOSITION,ZUNITS,ZNUMERATOR,ZDENOMINATOR)
+                VALUES (113,50,3,172800,2,0,23,12,0,2,1)""",
+            'DELETE FROM ZLOTMOD WHERE ZTRANSACTION=112; DELETE FROM ZTRANSACTION WHERE Z_PK=112',
+        ]:
+            with self.subTest(change=change):
+                account = self.query(HISTORY+change,'2001-01-03')
+                self.assertIsNone(account['value'])
+                self.assertIn('Review split and close',account['positions'][0]['issues'])
 
     def test_unknown_units_fx_currency_multiplier_or_cash_withheld(self):
         for change in [

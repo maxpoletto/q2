@@ -5,6 +5,8 @@ from datetime import date
 from decimal import Decimal, Inexact, localcontext
 from itertools import groupby
 
+from .splits import Calendar
+
 
 def records(data, name):
     table = data[name]
@@ -177,17 +179,14 @@ def _holdings(data, register, issue):
                 broken_changes[pid, day or ''].append((tid, change['lot_id']))
             else:
                 issue(day, 'change_link', t.get('account_id'), tid, pid, change['lot_id'])
-    splits = defaultdict(set)
-    for split in records(data, 'security_splits'):
-        if split['split_date']:
-            splits[split['security_id']].add(split['split_date'])
+    splits = Calendar(records(data, 'security_splits'),register,positions)
 
     data['position_history'] = table('position_id account_id date units cost_basis register_units uncertain')
     data['lot_history'] = table('lot_id position_id date units cost_basis')
     for pid, days in events.items():
         position = positions[pid]
         account = position['account_id']
-        security_splits = splits[position['security_id']]
+        security_splits = splits.events[position['security_id']].keys()
         states = {}
         register_units = Decimal(0)
         divergent = False
@@ -206,8 +205,7 @@ def _holdings(data, register, issue):
             if day not in days and not units:
                 continue
             groups = days[day]
-            if day in security_splits and units and not any(
-                    transactions.get(k, {}).get('investment_code') == 23 for k in groups):
+            if day in security_splits and units and (pid,day) not in splits.matches:
                 flag('split_review')
             if not day:
                 flag('missing_date')

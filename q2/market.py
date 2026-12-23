@@ -10,16 +10,12 @@ import re
 
 from . import eod, history, reconcile
 from .quicken import decimal_value
+from .splits import Calendar
+from .fixed import decimal
 
 
 def ratio(number):
     return [str(number.numerator), str(number.denominator)]
-
-
-def decimal(number):
-    # Up to 18 places for displaying repeating cross rates only.
-    digits = str(round(number * 10**18)).zfill(19)
-    return (digits[:-18] + '.' + digits[-18:]).rstrip('0').rstrip('.')
 
 
 def currency(code):
@@ -86,10 +82,8 @@ class Market:
         self.ledger = {key:data[key] for key in ('cash_history','position_history')}
         self.accounts = {r['id']:r['currency'] for r in reconcile.records(data,'accounts')}
         self.positions = {r['id']:r for r in reconcile.records(data,'positions')}
-        self.splits = defaultdict(list)
-        for r in reconcile.records(data,'security_splits'):
-            if r['split_date']:
-                self.splits[r['security_id']].append(r['split_date'])
+        self.splits = Calendar(reconcile.records(data,'security_splits'),
+                               reconcile.records(data,'register'),self.positions)
         self.start = min((r['entered_date'] for r in reconcile.records(data,'register')
                           if r['entered_date']),default=None)
         self.missing = [f for f in reconcile.records(data,'findings') if f['code']=='missing_position']
@@ -193,7 +187,8 @@ class Market:
         if action == 'prices' and set(args)=={'security'} and args['security'] in self.securities:
             alternatives = {}
             points = list(self.series(args['security'],start,end,alternatives=alternatives))
-            return dict(points=points,alternatives=alternatives)
+            return dict(points=points,alternatives=alternatives,
+                        **self.splits.chart(args['security'],points,end))
         if action == 'fx' and set(args)=={'base','target'}:
             base,target = args['base'],args['target']
             if currency(base) and currency(target) and base != target:
@@ -235,13 +230,16 @@ class Market:
         else:
             when,text,source = price
             item.update(price_day=when,price=text,source=source,stale=old(when,day))
+            factor = self.splits.factor(key,pid,when,day)
             if not text:
                 issues.append('Conflicting closes')
-            elif any(when < split <= day for split in self.splits[key]):
-                issues.append('Close predates split')
+            elif not factor:
+                issues.append('Review split and close')
+            elif factor!=1:
+                item.update(raw_price=text,price=decimal(Fraction(text)/factor))
         if issues:
             return item,None
-        value = Fraction(row['units'])*Fraction(text)
+        value = Fraction(row['units'])*Fraction(text)/factor
         item['local'] = ratio(value)
         if code != local:
             fx = next(exchange(self.quotes+self.rates,local,code,'',day,latest=True),None)

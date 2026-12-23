@@ -16,8 +16,7 @@ It uses signed cash once and lot quantities after all movements through
 the cutoff. Price history never moves units. It skips positions with no
 activity and confirmed zeros. It requires consistent lot and register
 units and flags missing positions, uncertain quantities, incompatible
-dated evidence and unsupported multipliers. A close before a subsequent
-split cannot price post-split units. Imported closes are assumed to be
+dated evidence and unsupported multipliers. Imported closes are assumed to be
 per-unit prices in the security currency. Check that assumption against
 a statement, especially for foreign or non-equity instruments.
 
@@ -27,6 +26,22 @@ Missing FX leaves the local amount visible. An incomplete account has
 no value. Its holdings field sums only known contributions. After seven
 calendar days without a new price or required FX publication the value
 is marked stale. This is a review threshold, independent of market calendars.
+
+## Split calendar
+
+Quicken may change the lot quantities at the close before shares start
+trading on the new basis. Match one register split per position to one
+security event with the same exact ratio, on the same date, the following
+day or the Monday following a Friday. Collapse identical security events
+and ignore 1-for-1 markers. Conflicting ratios and multiple candidates
+require review. The lot ledger remains the sole source of dated units.
+
+For a matched event, divide a carried pre-split close by the ratio as
+soon as the lot quantities change. Show both prices in the breakdown.
+On or after the first trading day on the new basis, a new raw close needs
+no adjustment for that split. The independent chart uses security events
+through its end date, even when no units are held. It adjusts prices only
+for splits and keeps the observation list on the original basis.
 
 ## ECB updates
 
