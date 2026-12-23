@@ -42,6 +42,30 @@ export class RegisterTable extends window.SortableTable {
         return Math.min(this.data.length - 1, Math.ceil(this.wrapper.scrollTop / this.rowHeight));
     }
 
+    // A quote update can change the sort order. Keep the same transaction
+    // selected in that case, otherwise leave the focused DOM nodes intact.
+    refreshColumn(key) {
+        if (this.currentSort.column === key) {
+            const scroll = this.wrapper.scrollTop;
+            const selected = this.body.querySelector('tr[aria-current=true], tr:focus-within');
+            const id = selected?.querySelector('button').dataset.id;
+            this.setData(this.originalData);
+            this.wrapper.scrollTop = scroll;
+            this.draw();
+            if (id) {
+                const row = this.reveal(this.data.findIndex(data => data[0] === id));
+                if (selected.hasAttribute('aria-current')) row.setAttribute('aria-current','true');
+                else row.querySelector('button').focus({preventScroll:true});
+            }
+        } else if (this.data.length) {
+            const {column,index} = this.visibleColumns.find(item => item.column.key === key);
+            for (const tr of this.body.rows) {
+                const data = this.data[tr.dataset.index];
+                column.renderCell(tr.querySelector('td[data-column="' + key + '"]'),data[index],data);
+            }
+        }
+    }
+
     reveal(index) {
         if (index < 0 || index >= this.data.length) return;
         const top = index * this.rowHeight;

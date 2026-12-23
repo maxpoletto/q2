@@ -1,7 +1,6 @@
 import {lineChart} from './plot.mjs';
 import {accountHistory} from './account-history.mjs';
-import {amountText, catalogLabels, securityParts} from './model.mjs';
-import {rounded, places} from './money.mjs';
+import {amountText, balanceText, catalogLabels, securityParts} from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const element = (tag,text,style) => {
@@ -10,7 +9,7 @@ const element = (tag,text,style) => {
     if (style) node.className = style;
     return node;
 };
-const money = (pair,code) => pair ? amountText(rounded(pair.map(BigInt),places(code)),0)+' '+code : '—';
+const money = (pair,code) => pair ? balanceText(pair,code)+' '+code : '—';
 
 function plot(points, label) {
     // Binary floating point is confined to canvas coordinates.

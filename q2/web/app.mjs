@@ -1,5 +1,6 @@
 import { reconciliation } from './reconciliation.mjs';
-import { buildModel, applyLinks, applySettings, amountText, matches } from './model.mjs';
+import { buildModel, applyLinks, applySettings, amountText, balanceText, matches } from './model.mjs';
+import { balanceDetails } from './details.mjs';
 import { transferEditor } from './transfers.mjs';
 import { compileQuery } from './search.mjs';
 import { accountList } from './accounts.mjs';
@@ -50,7 +51,7 @@ async function fetchSnapshot() {
 async function register(model, data, save) {
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
-        row.account?.name || 'Unknown account', row.rank,
+        row.account?.name || 'Unknown account', row.rank, 0,
     ]);
     const filters = {};
     const columns = [
@@ -65,8 +66,13 @@ async function register(model, data, save) {
             button.dataset.id = id;
             button.textContent = label;
             cell.append(button);
+            const subtitle = document.createElement('small');
+            subtitle.className = 'row-account';
+            subtitle.textContent = row.account?.name || 'Unknown account';
+            cell.append(subtitle);
             if (row.subtitle) {
                 const memo = document.createElement('small');
+                memo.className = 'row-memo';
                 memo.textContent = row.subtitle;
                 cell.append(memo);
             }
@@ -80,7 +86,23 @@ async function register(model, data, save) {
             if (row.amount && !row.amount.startsWith('-') && /[1-9]/.test(row.amount)) {
                 cell.classList.add('credit');
             }
-            cell.append(amountText(row.amount), ' ', currency);
+            const amount = amountText(row.amount);
+            cell.classList.toggle('long-amount',amount.length >= 12);
+            cell.title = amount + ' ' + currency.textContent;
+            cell.append(amount, ' ', currency);
+        }},
+        {key:'balance', label:'Balance', type:'number', renderCell(cell, _, [id]) {
+            const {running, currency} = model.register.get(id);
+            const amount = balanceText(running?.value,currency);
+            const note = document.createElement('small');
+            note.textContent = (running?.stale ? 'Stale · ' : '') + (currency || '—');
+            note.classList.toggle('stale', Boolean(running?.stale));
+            cell.classList.toggle('long-amount',amount.length >= 12);
+            cell.replaceChildren(amount, ' ', note);
+            cell.title = [amount, currency, ...(running?.issues || []),
+                running?.holdings && 'Estimated with daily closes',
+                running?.stale && 'Stale price or FX rate',
+                running?.fallback && 'Missing or tied same-day order'].filter(Boolean).join(' · ');
         }},
     ];
     const table = new RegisterTable({
@@ -95,6 +117,7 @@ async function register(model, data, save) {
         }
     }
     for (const th of $('register').querySelectorAll('th')) {
+        if (th.dataset.column === 'balance') th.title = 'Account balance after this transaction in date order';
         th.tabIndex = 0;
         th.onkeydown = e => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -103,7 +126,19 @@ async function register(model, data, save) {
             }
         };
     }
+    function updateRunning(values, initial) {
+        for (const row of rows) {
+            const running = values?.[row[0]];
+            model.register.get(row[0]).running = running;
+            row[6] = running?.rank ?? 0;
+        }
+        if (initial) return; // The first sidebar selection draws the register.
+        table.refreshColumn('balance');
+        const panel = $('details').querySelector('.running');
+        if (panel) balanceDetails(panel, model.register.get(panel.dataset.id));
+    }
     function refresh() {
+        $('register').classList.toggle('single-account', Boolean(filters.account));
         filters.query = $('query').value;
         filters.from = $('from').value;
         filters.to = $('to').value;
@@ -151,7 +186,7 @@ async function register(model, data, save) {
     }
     document.querySelector('.readonly').hidden = data.settings?.version >= 2;
     const queryMarket = (action, fields, signal) => save(action, fields, undefined, '/market', signal);
-    const sidebar = await accountList(model, data, filters, refresh, edit, queryMarket);
+    const sidebar = await accountList(model, data, filters, refresh, edit, queryMarket, updateRunning);
     const transfer = transferEditor(model,data,edit,queryMarket);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
     const review = reconciliation(data, model, show);

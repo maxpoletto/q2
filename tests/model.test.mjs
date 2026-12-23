@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountText, amountRanks, buildModel, isVisible, matches } from '../q2/web/model.mjs';
+import { amountText, amountRanks, balanceText, buildModel, isVisible, matches } from '../q2/web/model.mjs';
 import { securityParts, catalogLabels } from '../q2/web/model.mjs';
 
 test('hide Quicken GUID placeholders and retain distinct listings', () => {
@@ -36,6 +36,14 @@ test('decimal ordering preserves sub-cent values, sign and unsafe integers', () 
     assert.equal(amountText('-0.3'), '−0.30');
     assert.equal(amountText('0'), '0.00');
     assert.equal(amountText(null), '—');
+});
+
+test('balances round once in account currency and distinguish zero from a gap', () => {
+    assert.equal(balanceText(['9007199254740993015','1000'],'EUR'), '9,007,199,254,740,993.02');
+    assert.equal(balanceText(['-69','2'],'JPY'), '−34');
+    assert.equal(balanceText(['1','3'],'KWD'), '0.333');
+    assert.equal(balanceText(['0','1'],'USD'), '0.00');
+    assert.equal(balanceText(null,'USD'), '—');
 });
 
 test('closed and inactive are independent visibility groups', () => {

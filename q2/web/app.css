@@ -139,15 +139,18 @@ td { height: var(--row-height); border-bottom: 1px solid #e9eeec; color: #465e59
     box-shadow: inset 4px 0 var(--primary);
 }
 th[data-column=date] { width: 125px; }
-th[data-column=payee] { width: 28%; }
-th[data-column=amount] { width: clamp(150px, 15vw, 210px); }
-[data-column=amount] { text-align: right; }
-td[data-column=amount] { color: var(--ink); font-weight: 600; font-size: 14px; overflow-wrap: anywhere; white-space: normal; }
-td[data-column=amount] small { display: inline-block; vertical-align: middle; margin-left: 4px; }
+th[data-column=payee] { width: 25%; }
+th:is([data-column=amount], [data-column=balance]) { width: clamp(132px, 12vw, 200px); }
+:is([data-column=amount], [data-column=balance]) { text-align: right; }
+td[data-column=amount] { color: var(--ink); font-weight: 600; font-size: 14px; }
+td[data-column=balance] { font-size: 14px; }
+td:is([data-column=amount], [data-column=balance]) small { display: block; }
+td small.stale { color: #935300; }
 .credit, td.credit { color: #04725c; }
 td button, td[data-column=payee] small { display: block; max-width: 100%; text-align: left; }
 td button { color: var(--ink); font-weight: 600; }
 td[data-column=payee] small { font-size: 12px; margin-top: 1px; letter-spacing: 0; font-weight: 400; }
+td[data-column=payee] .row-account { display: none; }
 .sortable-table-empty { text-align: center; height: 130px; }
 #close, #hide, #show {
     border-radius: 6px; width: 32px; height: 32px; font-size: 16px; color: var(--ink);
@@ -168,6 +171,9 @@ td[data-column=payee] small { font-size: 12px; margin-top: 1px; letter-spacing: 
 #details p { color: var(--soft); margin-bottom: 12px; }
 .record-title { font-size: 19px; }
 #details .value { font-size: 25px; font-weight: 600; color: var(--primary); margin: 5px 0 18px; }
+#details .running { padding: 0 12px; background: var(--panel); border-radius: 7px; margin-bottom: 8px; }
+#details .running p { font-size: 13px; margin: 0; padding-bottom: 10px; }
+#details .running dd:first-of-type { font-weight: 600; }
 #panel h3:not(.record-title) { margin: 26px 0 8px; }
 #details section { border-bottom: 1px solid var(--line); padding: 8px 0; }
 dl { display: grid; grid-template-columns: minmax(90px, 2fr) 3fr; gap: 10px; padding: 10px 0; }
@@ -178,10 +184,14 @@ dd { text-align: right; white-space: pre-line; }
 .link { display: block; }
 .link small { display: block; margin-top: 4px; font-weight: 400; }
 #details .notice { color: #935300; }
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
     [data-column=account] { display: none; }
+    #register:not(.single-account) td[data-column=payee] .row-account { display: block; }
+    #register:not(.single-account) td[data-column=payee] .row-memo { display: none; }
     th[data-column=payee] { width: auto; }
-    th[data-column=category] { width: 23%; }
+    th[data-column=category] { width: 21%; }
+    th[data-column=date] { width: 110px; }
+    th, td { padding: 0 8px; }
 }
 @media (max-width: 900px) {
     #accounts { display: none; }
@@ -210,11 +220,14 @@ dd { text-align: right; white-space: pre-line; }
     h1 { font-size: 20px; }
     #summary { font-size: 11px; }
     th, td { padding: 0 5px; }
-    td, td[data-column=amount], th { font-size: 12px; }
-    th[data-column=date] { width: 72px; }
+    td, td[data-column=amount], td[data-column=balance], th { font-size: 12px; }
+    th[data-column=date] { width: 64px; }
     td[data-column=date] { white-space: normal; font-size: 11px; }
-    th[data-column=amount] { width: 33%; }
-    td[data-column=amount] small { display: block; font-size: 10px; }
+    th:is([data-column=amount], [data-column=balance]) { width: max(83px,25%); }
+    #register td.long-amount { font-size: 11px; letter-spacing: -.03em; }
+    td:is([data-column=amount], [data-column=balance]) small { font-size: 10px; }
+    .sort-indicator { margin-left: 2px; }
+    th[data-column=payee] { overflow: hidden; text-overflow: ellipsis; }
     .sort-indicator { margin-left: 3px; }
 }
 #reconciliation {
@@ -353,6 +366,12 @@ dd { text-align: right; white-space: pre-line; }
     #help { max-height: 100dvh; border-radius: 0; }
     #help section { padding: 0 15px 10px; font-size: 12px; }
     #help dl { grid-template-columns: 128px 1fr; }
+}
+@media (max-width: 390px) {
+    #main { padding: 16px 8px 0; }
+    th, td { padding: 0 3px; }
+    th[data-column=date] { width: 52px; }
+    th[data-column=payee] { font-size: 11px; letter-spacing: -.03em; }
 }
 @media (max-width: 740px) {
     #main header { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }

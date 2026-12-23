@@ -57,6 +57,11 @@ if sys.argv[1] == 'navigation':
     """
 if sys.argv[1] == 'same':
     changes += OPENINGS + "UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102;"
+if sys.argv[1] == 'running':
+    changes += BASIC + WEEKEND + """
+    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
+      VALUES(113,40,3,1814400,1),(114,40,1,86400,NULL),(115,40,3,1900800,-10123456.78);
+    """
 if sys.argv[1] == 'large':
     changes += """
     WITH RECURSIVE seq(n) AS (VALUES(1000) UNION ALL SELECT n+1 FROM seq WHERE n<40999)
@@ -189,7 +194,81 @@ async function run(browser, mode) {
         const key = value => page.keyboard.press(value);
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
-        if (mode === 'history') {
+        const posting = id => rows.filter({has:page.locator('button[data-id="' + id + '"]')});
+        const balance = id => posting(id).locator('td[data-column=balance]');
+        if (mode === 'running') {
+            const heading = page.locator('th[data-column=balance]');
+            const details = page.locator('#details');
+            assert.equal(await heading.count(),1);
+            assert.match(await balance(110).innerText(),/28\.10\s+USD/);
+            assert.match(await balance(111).innerText(),/18\.92\s+USD/);
+            assert.match(await balance(112).innerText(),/360\.95\s+USD/);
+            assert.match(await balance(113).innerText(),/Stale/);
+            assert.match(await balance(114).innerText(),/—/);
+            await posting(114).click();
+            assert.match(await details.innerText(),/Unknown cash/);
+            await key('Escape');
+            await posting(111).click();
+            assert.match(await details.innerText(),/Balance\s+18\.92 USD/);
+            assert.match(await details.innerText(),/Cash\s+−30\.25 USD/);
+            assert.match(await details.innerText(),/close\s+2001-01-01/i);
+            await key('k');
+            assert.equal(await currentId(),'110');
+            assert.match(await details.innerText(),/Balance\s+28\.10 USD/);
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS+'/running-detail.png'});
+            await key('Escape');
+            await heading.press('Enter');
+            assert.equal(await heading.getAttribute('aria-sort'),'ascending');
+            assert.equal(await rows.last().locator('button').getAttribute('data-id'),'112');
+            // Simulate a new quote arriving while the user inspects a sorted row.
+            await posting(110).click();
+            const newQuote = () => page.route('**/market',async route => {
+                const response = await route.fetch();
+                const json = await response.json();
+                Object.assign(json.running['110'],{value:['999','1'],rank:100});
+                await route.fulfill({response,json});
+            },{times:1});
+            const rollover = async day=>{
+                await page.clock.setFixedTime(new Date(2001,0,day,12));
+                await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+            };
+            await newQuote();
+            await rollover(2);
+            await details.getByText('999.00 USD').waitFor();
+            assert.equal(await currentId(),'110');
+            assert.equal(await rows.last().locator('button').getAttribute('data-id'),'110');
+            await key('Escape');
+            await rollover(3);
+            await balance(110).filter({hasText:/28\.10/}).waitFor();
+            assert.equal(await focusedId(),'110');
+            await search.fill('No matching records expected');
+            await page.getByText('No matching transactions').waitFor();
+            await newQuote();
+            await rollover(5);
+            await page.locator('#groups [data-id="3"] .balance').filter({hasText:/360\.95/}).waitFor();
+            await button('Clear').click();
+            assert.equal(await rows.last().locator('button').getAttribute('data-id'),'110');
+            await page.locator('th[data-column=payee]').click();
+            await page.locator('#from').fill('2001-01-01');
+            await search.fill('cat:split');
+            assert.equal(await rows.count(),1);
+            assert.match(await balance(103).innerText(),/−22\.30\s+EUR/);
+            await posting(103).click();
+            assert.match(await details.innerText(),/record ID/i);
+            assert.match(await details.innerText(),/same.day/i);
+            await key('Escape');
+            await button('Clear').click();
+            for (const width of [375,320]) {
+                await page.setViewportSize({width,height:700});
+                assert.match(await posting(103).innerText(),/Compte été/);
+                assert.match(await balance(103).innerText(),/−22\.30\s+EUR/);
+                assert.ok(await page.locator('#register table').evaluate(el => el.scrollWidth<=el.parentElement.clientWidth));
+                assert.ok(await rows.evaluateAll(list=>list.every(row=>row.offsetHeight===55)));
+                for (const cell of await posting(115).locator('td.numeric:not([data-column=date])').all()) {
+                    assert.ok(await cell.evaluate(el=>el.scrollWidth<=el.clientWidth),'large amounts fit at '+width);
+                }
+            }
+        } else if (mode === 'history') {
             const open = page.locator('#view-history'), dialog = page.locator('#account-history');
             const currency = page.locator('#history-currency'), day = page.locator('#history-day');
             const from = page.locator('#history-start'), end = page.locator('#history-end');
@@ -303,6 +382,7 @@ async function run(browser, mode) {
             assert.equal(await page.locator('#history-guide').isVisible(),false);
             assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
         } else if (mode === 'market') {
+            assert.match(await balance(5).innerText(),/−0\.25/);
             assert.equal(await page.locator('#balance-mode').count(),0);
             assert.match(await page.locator('#groups [data-id="3"] .balance').innerText(),/−0\.25/);
             assert.match(await page.locator('#grand').innerText(),/−0\.25 USD/);
@@ -372,6 +452,7 @@ async function run(browser, mode) {
             await button('Save price').click();
             await page.locator('#quote-count').waitFor();
             await page.waitForFunction(()=>document.querySelector('#quote-rows').textContent.includes('250'));
+            await balance(5).filter({hasText:/−4\.39/}).waitFor();
             await key('Escape');
             await page.locator('#valuation').getByText(/250 USD/).waitFor();
             await button('Review movements').click();
@@ -739,6 +820,7 @@ async function run(browser, mode) {
             assert.equal(await focusedId(), pinned);
             await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
             await rowAt(40004).waitFor();
+            assert.match(await rowAt(40004).locator('td[data-column=balance]').innerText(),/−0\.30/);
             assert.ok(await rows.count() < 100);
             await rowAt(40004).click();
             const final = await currentId();
@@ -909,7 +991,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

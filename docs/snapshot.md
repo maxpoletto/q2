@@ -68,6 +68,15 @@ the resulting BigInt values and supplies a small integer rank to SortableTable.
 No monetary amount is parsed as a JavaScript Number. Sorting ranks never
 convert currencies.
 
+The sidebar's `register` query also returns [running balances](market.md#register-balances)
+for all transaction IDs. The browser attaches them before filtering and
+uses the server's numeric ranks for sorting. Exact ratios are rounded half
+to even at the account currency's display scale. A price or rate refresh
+updates the visible cells and any open transaction detail. When sorted by
+balance, the table reapplies its filter and order and restores the selected
+transaction by ID. With limited space, the account name moves under the
+payee in **All accounts**.
+
 `RegisterTable` uses SortableTable's headers, ordering and filtering with
 pagination disabled. One scrollbar spans the complete result set. The
 table keeps visible rows plus a small buffer in the DOM, with spacer

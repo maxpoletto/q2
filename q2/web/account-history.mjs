@@ -1,6 +1,5 @@
 import {preference, remember} from './accounts.mjs';
-import {amountText} from './model.mjs';
-import {places, rounded} from './money.mjs';
+import {balanceText} from './model.mjs';
 import {lineChart} from './plot.mjs';
 
 const $ = id => document.getElementById(id);
@@ -21,7 +20,7 @@ function status(p) {
 }
 
 function formatted(p, code) {
-    return p.value ? amountText(rounded(p.value.map(BigInt),places(code)),0)+' '+code : 'Incomplete';
+    return p.value ? balanceText(p.value,code)+' '+code : 'Incomplete';
 }
 
 function sources(p, base, code) {

@@ -1,4 +1,5 @@
 import { compileQuery, normalize } from './search.mjs';
+import { places, rounded } from './money.mjs';
 
 export function securityParts({name,ticker} = {}) {
     // Some funds repeat a QCSGUID in both the symbol and the display name.
@@ -59,6 +60,10 @@ export function amountText(value, places = 2) {
     const [whole, fraction = ''] = value.split('.');
     const grouped = whole.replace('-', '−').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return places || fraction ? grouped + '.' + fraction.padEnd(places, '0') : grouped;
+}
+
+export function balanceText(value, currency) {
+    return value ? amountText(rounded(value.map(BigInt),places(currency)),0) : '—';
 }
 
 export function isVisible(account, filters) {

@@ -109,6 +109,20 @@ outside Q2's scope, so retain it too.
   A price or FX rate over seven days old marks the value **Stale**.
   Incomplete accounts are excluded from totals. Check prices and units
   against a statement before using these estimates.
+- In the register, **Balance** shows the value of that row's account just
+  after the transaction, in the account currency. Sorting by payee or
+  filtering out earlier transactions leaves each balance unchanged.
+  Click **Balance** in the table header to sort by numeric value across
+  accounts without converting currencies. Q2 uses the entered date, then
+  Quicken's same-day order, then the numeric record ID. Open a transaction
+  to see when Q2 used a fallback order or why a balance is missing.
+- For investments, the running balance includes cash plus holdings after
+  that transaction. Q2 estimates their value using the latest daily closes
+  and exchange rates through the entered date. Two trades on the same day
+  can have different quantities and share a closing price. Open either row
+  to see the cash, holdings and oldest price and FX dates. **Stale** means
+  a quote was over seven days old at the time. Later price changes can
+  move today's sidebar balance even without another transaction.
 - Select an account and click **History** beside **Balance** for its
   daily value from the first dated transaction through today. Deposits
   and withdrawals affect this chart. Use **1Y**, **5Y**, **All** or

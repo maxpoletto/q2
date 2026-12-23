@@ -1,4 +1,4 @@
-import { amountText } from './model.mjs';
+import { amountText, balanceText } from './model.mjs';
 
 const recipients = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
 
@@ -32,6 +32,30 @@ function fields(parent, pairs) {
         list.append(element('dt', label), element('dd', value));
     }
     if (list.children.length) parent.append(list);
+}
+
+export function balanceDetails(parent, row) {
+    const {running, currency} = row;
+    const money = pair => pair ? balanceText(pair,currency) + ' ' + currency : '—';
+    const invested = running?.holdings || row.investment;
+    parent.replaceChildren();
+    fields(parent, [
+        ['Balance', money(running?.value)],
+        ['Cash', invested && running?.cash != null ? amountText(running.cash) + ' ' + (currency || '') : null],
+        ['Holdings', running?.holdings && running.value ? money(running.holdings) : null],
+        ['Oldest close', running?.close_day],
+        ['Oldest FX rate', running?.fx_day],
+    ]);
+    if (!running?.value) {
+        parent.append(element('p', running?.issues.join(' · ') || 'Balance unavailable', 'notice'));
+    }
+    if (running?.stale) parent.append(element('p', 'Stale price or FX rate (over seven days old).', 'notice'));
+    if (running?.holdings) {
+        parent.append(element('p', 'Holdings use shares after this transaction and the latest daily closes and FX rates through the entered date.'));
+    }
+    if (running?.fallback) {
+        parent.append(element('p', 'Same-day order is missing or tied. Q2 sorts missing orders first and breaks ties by record ID.'));
+    }
 }
 
 const review = {
@@ -137,6 +161,10 @@ export function inspector(model, highlight, restore, jump, transfer) {
         push('Transaction', () => {
             body.append(element('h3', row.title, 'record-title'),
                 element('p', amountText(row.amount) + ' ' + (row.currency || ''), 'value'));
+            const balance = element('div', null, 'running');
+            balance.dataset.id = id;
+            balanceDetails(balance,row);
+            body.append(balance);
             fields(body, [
                 ['Account', row.account?.name], ['Entered', row.entered_date], ['Posted', row.posted_date],
                 ['Memo', row.note], ['Statement memo', row.fi_note], ['Check', row.check_number],

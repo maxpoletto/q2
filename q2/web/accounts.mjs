@@ -1,5 +1,5 @@
-import {amountText, isVisible} from './model.mjs';
-import {ratesAt, rounded, totals, places} from './money.mjs';
+import {amountText, balanceText, isVisible} from './model.mjs';
+import {ratesAt, rounded, totals} from './money.mjs';
 
 const $ = id => document.getElementById(id);
 const types = {
@@ -134,7 +134,7 @@ function accountEditor(model, data, filters, edit) {
     };
 }
 
-export async function accountList(model, data, filters, refresh, edit, query) {
+export async function accountList(model, data, filters, refresh, edit, query, updateRunning) {
     accountEditor(model,data,filters,edit);
     function localDay() {
         const today = new Date();
@@ -146,16 +146,19 @@ export async function accountList(model, data, filters, refresh, edit, query) {
     async function updateValues(initial = false) {
         const id = ++request;
         const status = $('balance-status');
+        let running;
         try {
-            const result = await query('balances',{day});
+            const result = await query('register',{day});
             if (id !== request) return;
             balances = new Map(Object.entries(result.accounts));
+            running = result.running;
             status.textContent = '';
         } catch {
             if (id !== request) return;
             balances.clear();
-            status.textContent = 'Account values unavailable. Reopen the file to retry.';
+            status.textContent = 'Balances unavailable. Reopen the file to retry.';
         }
+        updateRunning(running,initial);
         const scroll = $('groups').scrollTop;
         const focus = $('groups').contains(document.activeElement) ? document.activeElement.dataset : null;
         render(initial);
@@ -304,7 +307,7 @@ export async function accountList(model, data, filters, refresh, edit, query) {
                 const balance = document.createElement('div');
                 balance.className = 'balance';
                 const entry = balances.get(account.id);
-                const amount = entry?.value ? amountText(rounded(entry.value.map(BigInt),places(account.currency)),0) : '—';
+                const amount = balanceText(entry?.value,account.currency);
                 const currency = document.createElement('small');
                 name.textContent = account.name || 'Unnamed account';
                 label.append(name);
