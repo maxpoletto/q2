@@ -7,6 +7,12 @@ from fractions import Fraction
 from .fixed import decimal
 
 
+def source_order(row):
+    """Same-day SQLite order, including NULL first and a numeric ID tie-break."""
+    order = row['order_id']
+    return order is not None, int(order or 0), int(row['id'])
+
+
 def ratio(row):
     n = Fraction(row['numerator'] or 0)
     d = Fraction(row['denominator'] or 0)
@@ -39,29 +45,37 @@ class Calendar:
             if t['investment_code']!=23 or not t['entered_date']:
                 continue
             pid,day = t['position_id'],t['entered_date']
+            posting = day,source_order(t)
             events = self.events.get(positions.get(pid,{}).get('security_id'),{})
             possible = [ex for ex in events if adjacent(day,ex)]
             if len(possible)==1 and events[possible[0]] and events[possible[0]]==ratio(t):
-                candidates[pid,possible[0]].append(day)
+                candidates[pid,possible[0]].append(posting)
             else:
-                self.unmatched[pid].add(day)
+                self.unmatched[pid].add(posting)
         for key,days in candidates.items():
             if len(days)==1:
                 self.matches[key] = days[0]
             else:
                 self.unmatched[key[0]].update(days)
 
-    def factor(self, key, pid, close, cutoff):
+    def factor(self, key, pid, close, cutoff, through=None):
         """Convert a dated close to the unit basis in effect in this position."""
-        if any(close <= day <= cutoff for day in self.unmatched.get(pid,())):
+        def reached(posting):
+            day,order = posting
+            return day < cutoff or day == cutoff and (through is None or order <= through)
+
+        if any(close <= p[0] and reached(p) for p in self.unmatched.get(pid,())):
             return None
         result = Fraction(1)
         for ex,ratio in self.events.get(key,{}).items():
             posted = self.matches.get((pid,ex))
-            if close < ex and (posted or ex) <= cutoff:
-                if not posted:
-                    return None
+            if not posted and close < ex <= cutoff:
+                return None
+            if posted and close < ex and reached(posted):
                 result *= ratio
+            elif posted and close >= ex and not reached(posted):
+                # The day's close is ex-split but this row still has the old units.
+                result /= ratio
         return result
 
     def chart(self,key,points,end):

@@ -14,6 +14,13 @@ zero balance is distinct. Posting gaps count movements whose entered and
 posted dates straddle the cutoff or whose posted date is absent. These
 are diagnostic and do not change the register date.
 
+The replay also records the cash immediately after each transaction and
+any change to its position in memory. Within each entered date, Quicken
+order comes first (missing orders sort first), then numeric transaction
+ID. Flag rows whose relative order depends on a missing or tied order.
+These intermediate states feed [register balances](market.md#register-balances).
+Lot boundary checks and dated statement comparisons apply at day end.
+
 ## Holdings
 
 Each lot history follows transaction date and parent order. The engine

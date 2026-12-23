@@ -1,4 +1,4 @@
-"""One account's end-of-day values from the local ledger and quote histories."""
+"""Dated account values at each posting and at the end of each day."""
 
 from collections import defaultdict
 
@@ -22,7 +22,7 @@ def cursor(rows):
 
 
 class Quotes:
-    def __init__(self, market, keys, code, target, start, end):
+    def __init__(self, market, keys, codes, start, end):
         self.closes = {}
         self.pairs = {}
         self.end = end
@@ -36,7 +36,6 @@ class Quotes:
                     yield opening
             yield from market.series(key,start,end)
 
-        codes = {code,target}
         for key in keys:
             self.closes[key] = cursor(prices(key))
             codes.add(market.securities.get(key,{}).get('currency'))
@@ -76,6 +75,14 @@ def point(balance, value, day, target, quotes):
     return result
 
 
+def update_position(market, holdings, row):
+    pid = row['position_id']
+    if market.active(row):
+        holdings[pid] = row
+    else:
+        holdings.pop(pid,None)
+
+
 def daily(market, account, target, start, end):
     first = market.first.get(account)
     points = []
@@ -95,17 +102,82 @@ def daily(market, account, target, start, end):
             changes[max(start,row['date'])][row['position_id']] = row
     keys = {market.positions[pid]['security_id'] for change in changes.values()
             for pid,row in change.items() if market.active(row)}
-    quotes = Quotes(market,keys,market.accounts[account],target,start,end)
+    quotes = Quotes(market,keys,{market.accounts[account],target},start,end)
     checks = market.checks()
     amount,holdings = None,{}
     for ordinal in range(history.ordinal(start),history.ordinal(end)+1):
         day = history.iso(ordinal)
         amount = cash.get(day,amount)
-        for pid,row in changes.get(day,{}).items():
-            if market.active(row):
-                holdings[pid] = row
-            else:
-                holdings.pop(pid,None)
+        for row in changes.get(day,{}).values():
+            update_position(market,holdings,row)
         balance,value = market.balance(account,day,amount,holdings.values(),checks,quotes)
         points.append(point(balance,value,day,target,quotes))
     return dict(first=first,points=points)
+
+
+def running(market):
+    """Price the entire register in one chronological pass, before UI filters."""
+    result = {}
+    transactions = defaultdict(list)
+    ends = defaultdict(list)
+    for tid,post in market.postings.items():
+        transactions[post.day,post.account].append((tid,post))
+    for row in reconcile.records(market.ledger,'position_history'):
+        ends[row['date'],row['account_id']].append(row)
+    if not transactions:
+        return result
+
+    keys = {market.positions[row['position_id']]['security_id']
+            for changes in ends.values() for row in changes}
+    codes = {market.accounts.get(account) for _,account in ends}
+    end = max(day for day,_ in transactions) or '0001-01-01'
+    quotes = Quotes(market,keys,codes,'0001-01-01',end)
+    checks = market.checks()
+    missing = {row['transaction_id'] for row in market.missing}
+    missing_so_far = {}
+    interim = missing_so_far,defaultdict(set)
+    positions = defaultdict(dict)
+    values = {}
+    for day,account in sorted(transactions.keys() | ends.keys(),key=lambda key:key[0]):
+        active = positions[account]
+
+        # A dated lot boundary or security split can occur without a posting.
+        # Publish final checks and closing quantities only at the last row.
+        rows = transactions.get((day,account),())
+        closing = ends.get((day,account),())
+        if not rows:
+            for row in closing:
+                update_position(market,active,row)
+        for tid,post in rows:
+            if tid in missing:
+                missing_so_far[account] = day
+            if not day:
+                result[tid] = dict(cash=None,value=None,issues=['Missing date','Unknown cash'])
+                continue
+            last = tid == rows[-1][0]
+            if last:
+                for row in closing:
+                    update_position(market,active,row)
+            elif post.position:
+                update_position(market,active,post.position)
+            balance,value = market.balance(account,day,post.cash,active.values(),
+                checks if last else interim,quotes,through=None if last else post.order)
+            item = point(balance,value,day,balance['currency'],quotes)
+            del item['day']
+            item['cash'] = post.cash
+            if post.fallback:
+                item['fallback'] = True
+            if active:
+                item['holdings'] = balance['holdings']
+                item['issues'].extend(dict.fromkeys(issue for position in balance['positions']
+                                                    for issue in position['issues']))
+            result[tid] = item
+            if value is not None:
+                values[tid] = value
+
+    # SortableTable compares numbers. Give it small integer ranks instead
+    # of sending rounded amounts through the floating-point comparator.
+    ranks = {value:i for i,value in enumerate(sorted(set(values.values())),1)}
+    for tid,value in values.items():
+        result[tid]['rank'] = ranks[value]
+    return result

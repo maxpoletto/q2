@@ -48,6 +48,23 @@ oldest contributing close and holding FX dates when available, plus the
 reporting rate, date and source for conversions. A null value denotes
 a gap. The full breakdown remains a separate one-day balance query.
 
+## Register balances
+
+The authenticated `register` action on `/market` returns sidebar balances
+at the requested day and a `running` map keyed by transaction ID. Each row
+uses its own entered date, irrespective of the sidebar cutoff. One pass
+over all accounts advances the same price and FX cursors as History. It
+applies each change to a position after its parent transaction and uses
+the closing position history on the last row of each account-day. Dated
+changes on days without transactions carry forward too.
+
+Each result includes cash, the exact value or a gap, and any issues.
+For investments it includes the priced holdings subtotal and the oldest
+contributing price and FX dates. A missing position affects later rows
+starting at that transaction. An end-of-day reference discrepancy applies
+to the closing row. Integer ranks sort the exact values before display
+rounding. The comparison uses the number in each account's currency.
+
 ## Split calendar
 
 Quicken may change the lot quantities at the close before shares start
@@ -59,8 +76,9 @@ require review. The lot ledger remains the sole source of dated units.
 
 For a matched event, divide a carried pre-split close by the ratio as
 soon as the lot quantities change. Show both prices in the breakdown.
-On or after the first trading day on the new basis, a new raw close needs
-no adjustment for that split. The independent chart uses security events
+For an earlier row on the split date with pre-split quantities, multiply
+a new-basis close by the ratio. Once the quantities and price share the
+same basis the raw close applies. The independent chart uses security events
 through its end date, even when no units are held. It adjusts prices only
 for splits and keeps the observation list on the original basis.
 

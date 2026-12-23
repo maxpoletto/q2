@@ -78,7 +78,8 @@ class Market:
     """Only keep the ledger projections needed for on-demand valuation."""
     store = db = None
 
-    def __init__(self, db, data):
+    def __init__(self, db, data, postings):
+        self.postings = postings
         self.ledger = {key:data[key] for key in ('cash_history','position_history')}
         self.accounts = {r['id']:r['currency'] for r in reconcile.records(data,'accounts')}
         self.positions = {r['id']:r for r in reconcile.records(data,'positions')}
@@ -129,7 +130,7 @@ class Market:
             request = copy(self)
             request.db = db
             request.listings = eod.listings(db)
-            if action in ('fx','balances','rates'):
+            if action in ('fx','balances','register','rates'):
                 end = args.get('day',args.get('end',date.today().isoformat()))
                 start = end if action=='rates' else args.get('start','0001-01-01')
                 if not isinstance(end,str) or not isinstance(start,str):
@@ -138,7 +139,7 @@ class Market:
                 if action=='fx':
                     codes = [args.get('base'),args.get('target')]
                     codes.extend(c for row in self.quotes+self.rates for c in row[1:3])
-                cached = list(history.rates(db,start,end,latest=action=='balances',codes=codes,
+                cached = list(history.rates(db,start,end,latest=action in ('balances','register'),codes=codes,
                                             related=self.quotes+self.rates))
                 request.rates = self.merged_rates(cached)
             if action in ('catalog','prices'):
@@ -183,8 +184,12 @@ class Market:
             codes.update(code for row in self.quotes+self.rates for code in row[1:3])
             return dict(start=self.start, securities=securities,
                         currencies=sorted(c for c in codes if currency(c)))
-        if action == 'balances' and set(args)=={'day'}:
-            return self.balances(reconcile.cutoff(args['day']))
+        if action in ('balances','register') and set(args)=={'day'}:
+            result = self.balances(reconcile.cutoff(args['day']))
+            if action == 'register':
+                from .account_history import running
+                result['running'] = running(self)
+            return result
         if action == 'rates' and set(args)=={'day'}:
             day = reconcile.cutoff(args['day'])
             return dict(rows=[r for r in self.rates if r[0]==day])
@@ -226,7 +231,7 @@ class Market:
     def fx(self, base, target, day):
         return next(exchange(self.quotes+self.rates,base,target,'',day,latest=True),None)
 
-    def holding(self, row, code, day, quotes):
+    def holding(self, row, code, day, quotes, through):
         pid = row['position_id']
         pos = self.positions[pid]
         key = pos['security_id']
@@ -251,7 +256,7 @@ class Market:
         else:
             when,text,source = price
             item.update(price_day=when,price=text,source=source,stale=old(when,day))
-            factor = self.splits.factor(key,pid,when,day)
+            factor = self.splits.factor(key,pid,when,day,through)
             if not text:
                 issues.append('Conflicting closes')
             elif not factor:
@@ -287,8 +292,8 @@ class Market:
     def active(row):
         return row['uncertain'] or row['register_units']!='0' or row['units'] not in (None,'0')
 
-    def balance(self, key, day, amount, holdings, checks, quotes):
-        code = self.accounts[key]
+    def balance(self, key, day, amount, holdings, checks, quotes, through=None):
+        code = self.accounts.get(key)
         issues = []
         if amount is None:
             issues.append('Unknown cash')
@@ -302,7 +307,7 @@ class Market:
         account = dict(currency=code,cash=amount,positions=[],issues=issues,stale=False)
         total = Fraction()
         for row in holdings:
-            item,value = self.holding(row,code,day,quotes)
+            item,value = self.holding(row,code,day,quotes,through)
             account['positions'].append(item)
             if item.get('stale'):
                 account['stale'] = True

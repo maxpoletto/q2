@@ -1,11 +1,12 @@
 """Calculate dated register and investment history once for the CLI and browser."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, Inexact, localcontext
 from itertools import groupby
 
-from .splits import Calendar
+from .splits import Calendar, source_order
 
 
 def records(data, name):
@@ -27,18 +28,29 @@ def decimal_text(value):
     return result.rstrip("0").rstrip(".") if "." in result else result
 
 
-def _cash(register, issue):
+@dataclass(slots=True)
+class Posting:
+    """Private intermediate state for pricing the register in transaction order."""
+    account: str
+    day: str
+    order: tuple
+    cash: str | None
+    fallback: bool
+    position: dict | None = None
+
+
+def _cash(register, issue, postings):
     # A posting gap is a movement present on one timeline but not the other.
     # Posting metadata never moves the principal amount to another day.
     events = defaultdict(list)
     for t in register:
         day, posted = t["entered_date"], t["posted_date"]
         account, amount = t["account_id"], t["amount"]
-        events[account].append((day or "", True, amount, 0))
+        events[account].append((day or "", t, 0))
         if day and posted != day:
-            events[account].append((min(day, posted or day), False, None, 1))
+            events[account].append((min(day, posted or day), None, 1))
             if posted:
-                events[account].append((max(day, posted), False, None, -1))
+                events[account].append((max(day, posted), None, -1))
         if not day or amount is None:
             issue(day, "missing_date" if not day else "missing_amount", account, t["id"])
         if t["placeholder_account_id"] or t["placeholder_target_date"]:
@@ -46,20 +58,27 @@ def _cash(register, issue):
 
     for account, changes in events.items():
         total, count, gaps, incomplete = Decimal(0), 0, 0, False
-        changes.sort(key=lambda change: change[0])
+        changes.sort(key=lambda change: (change[0],source_order(change[1]) if change[1] else ()))
         for day, group in groupby(changes, key=lambda change: change[0]):
-            for _, movement, amount, delta in group:
+            movements = []
+            for _, t, delta in group:
                 gaps += delta
-                if movement:
-                    count += 1
-                    if amount is None or not day:
-                        incomplete = True
-                    else:
-                        total += Decimal(amount)
+                if t:
+                    movements.append(t)
+            orders = Counter(t['order_id'] for t in movements)
+            for t in movements:
+                count += 1
+                if t['amount'] is None or not day:
+                    incomplete = True
+                else:
+                    total += Decimal(t['amount'])
+                fallback = len(movements)>1 and (None in orders or orders[t['order_id']]>1)
+                postings[t['id']] = Posting(account,day,source_order(t),
+                                             None if incomplete else decimal_text(total),fallback)
             yield [account, day, None if incomplete or not count else decimal_text(total), gaps, count]
 
 
-def build_history(data):
+def build_history(data, postings):
     register = list(records(data, "register"))
     findings = table("date code account_id transaction_id position_id lot_id")
 
@@ -68,8 +87,8 @@ def build_history(data):
 
     with localcontext(prec=660):
         data["cash_history"] = table("account_id date amount posting_gaps count",
-                                     _cash(register, issue))
-        _holdings(data, register, issue)
+                                     _cash(register, issue, postings))
+        _holdings(data, register, issue, postings)
     data["findings"] = findings
     return data
 
@@ -136,7 +155,7 @@ def _movement(previous, transaction, flag):
     return previous + Decimal(transaction['units'])
 
 
-def _holdings(data, register, issue):
+def _holdings(data, register, issue, postings):
     positions = {p['id']: p for p in records(data, 'positions')}
     lots = {lot['id']: lot for lot in records(data, 'lots')}
     transactions = {t['id']: t for t in register}
@@ -214,10 +233,12 @@ def _holdings(data, register, issue):
             if len(set(map(order, groups))) < len(groups):
                 flag('ambiguous_order')
             touched = defaultdict(list)
-            for tid in sorted(groups, key=lambda k: (order(k), int(k or 0))):
+            for tid in sorted(groups, key=lambda k: postings[k].order if k in postings else ()):
                 changes = groups[tid]
                 t = transactions.get(tid)
-                if not t or t['position_id'] != pid or t['entered_date'] != day or t['account_id'] != account:
+                matched = (t and t['position_id']==pid and t['entered_date']==day
+                           and t['account_id']==account)
+                if not matched:
                     flag('change_link', tid)
                 else:
                     register_units = _movement(register_units, t, flag)
@@ -251,6 +272,9 @@ def _holdings(data, register, issue):
                 if any(v is not None and v != totals[i] for pair in expected
                        for i, v in enumerate(pair)):
                     flag('position_mismatch', tid)
+                if matched:
+                    postings[tid].position = dict(position_id=pid, units=decimal_text(totals[0]),
+                        register_units=decimal_text(register_units), uncertain=uncertain)
             for lot, boundary in boundaries[pid, day]:
                 lid = lot['id']
                 snapshots = touched[lid]

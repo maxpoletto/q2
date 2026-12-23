@@ -59,6 +59,7 @@ def quotes(db):
 
 def snapshot(db, observations=()):
     checks, openings = quicken.migration_review(db)
+    postings = {}
     data = reconcile.build_history({
         "quotes": quotes(db),
         "accounts": _records(db, """
@@ -104,9 +105,9 @@ def snapshot(db, observations=()):
         """, ("numerator", "denominator")),
         "checks": checks,
         "opening_balances": reconcile.table("entry_id", ([key] for key in openings)),
-    })
+    },postings)
     result = Snapshot(evidence.compare(data, observations))
-    result.market = market.Market(db, result)
+    result.market = market.Market(db, result, postings)
     return result
 
 

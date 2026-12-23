@@ -83,6 +83,11 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(query(daily)[0].status,403)
         self.assertEqual(query(dict(daily,account='missing'),**self.auth)[0].status,400)
         self.assertEqual(json.loads(query(daily,**self.auth)[1])['points'][0]['value'],['15','1'])
+        register = dict(action='register',day='2001-01-02')
+        self.assertEqual(query(register)[0].status,403)
+        self.assertEqual(query(dict(register,account='1'),**self.auth)[0].status,400)
+        result = json.loads(query(register,**self.auth)[1])
+        self.assertEqual(result['running']['102']['value'],result['accounts']['2']['value'])
 
     def test_cancelled_market_response_does_not_attempt_a_second_response(self):
         from http.client import RemoteDisconnected
