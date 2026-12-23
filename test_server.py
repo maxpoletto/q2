@@ -80,6 +80,20 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(post('{"action":"account","revision":0}',**headers),403)
         self.assertEqual(post(**{**headers, 'Transfer-Encoding':'chunked'}),400)
 
+    def test_rates_in_memory_only_and_refresh_failure(self):
+        body = '{"action":"rates","revision":0}'
+        def post(payload):
+            return self.request('/settings','POST',payload,Origin=self.origin,
+                                **self.auth,**{'Content-Type':'application/json'})
+        with patch('q2.rates.fetch',return_value=[('2025-02-21','USD',104,2)]) as refresh:
+            self.assertEqual(post('{"action":"rates","revision":0,"url":"custom"}')[0].status,400)
+            refresh.assert_not_called()
+            self.assertEqual(post(body)[0].status,200)
+        with patch('q2.rates.fetch',side_effect=OSError):
+            self.assertEqual(post(body)[0].status,502)
+        data = json.loads(gzip.decompress(self.request(**self.auth)[1]))
+        self.assertEqual(data['settings']['rates'],[['2025-02-21','EUR','USD','1.04','ECB']])
+
     def test_edit_conflict_refreshes_snapshot_and_replaced_file_is_rejected(self):
         from q2 import native, edits
         with TemporaryDirectory() as folder:

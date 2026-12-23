@@ -142,14 +142,37 @@ export function accountList(model, data, filters, refresh, edit) {
         .map(n => String(n).padStart(2, '0')).join('-');
     const balances = cashAt(data, day);
     const reporting = $('reporting');
-    const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
-    for (const [,from,to] of data.quotes.rows) {
-        if (from && to) { currencies.add(from); currencies.add(to); }
+    let rates;
+    function updateRates() {
+        const rows = data.quotes.rows.concat(data.settings?.rates || []);
+        rates = ratesAt(rows,day);
+        const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
+        for (const [,from,to] of rows) {
+            if (from && to) { currencies.add(from); currencies.add(to); }
+        }
+        const selected = reporting.value;
+        reporting.length = 1;
+        for (const code of [...currencies].sort()) reporting.add(new Option(code,code));
+        reporting.value = selected;
     }
-    for (const code of [...currencies].sort()) reporting.add(new Option(code, code));
+    updateRates();
     reporting.value = preference('q2.currency', '');
-    const rates = ratesAt(data.quotes.rows, day);
     const sum = accounts => totals(accounts,balances,reporting.value,rates);
+    $('refresh-rates').onclick = async () => {
+        const status = $('rate-status');
+        $('refresh-rates').disabled = true;
+        status.textContent = 'Requesting rates…';
+        try {
+            await edit('rates',{});
+            updateRates();
+            render(false);
+            status.textContent = 'Latest ECB publication in Q2 · ' + data.settings.rates.at(-1)[0];
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            $('refresh-rates').disabled = false;
+        }
+    };
     $('totals-settings').onclick = () => $('totals').showModal();
     $('totals').querySelector('button').onclick = () => $('totals').close();
     reporting.onchange = () => {

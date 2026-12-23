@@ -37,7 +37,8 @@ Use `q2 --no-browser` to print a private launch link instead. Anyone with
 that link and access to your local server can read the register. Avoid
 sharing or logging it. Q2 removes the token from the address bar on load.
 You can refresh the same tab while Q2 is running. Refreshing reloads the
-register as it was when Q2 started. Restart Q2 to pick up file changes.
+startup register with changes saved through this server. Restart Q2 to
+pick up external file changes.
 To open a new tab, or if your browser blocks session storage, use the
 original private link or run `q2` again.
 
@@ -112,6 +113,11 @@ outside Q2's scope, so retain it too.
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
   The totals include debt and cash only. They exclude securities.
+- To get new rates, open the sidebar cog and click **Refresh ECB rates**.
+  Q2 downloads the complete [ECB reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
+  The latest publication may predate today. Check the dates in the
+  breakdown. Version 2 files save the rates for offline use and backups.
+  Other sources keep them for the current server session.
 - In a version 2 Q2 file, select an account and use the cog beside its
   title. Rename it or choose a different group, including **New group…**.
   Save applies to this file and its future backups. Empty groups disappear
@@ -155,7 +161,8 @@ outside Q2's scope, so retain it too.
   securities for lot details. Cash and holdings stay separate. Q2 does
   not value portfolios.
 
-The register loads once and uses no remote services. See the [local server
+The register loads once. Only an explicit rate refresh contacts an
+external service. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
 
 ## Search the register

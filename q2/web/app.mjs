@@ -37,6 +37,7 @@ async function fetchSnapshot() {
             body:JSON.stringify({action, revision, ...fields}),
         });
         if (result.status === 409) throw new Error('Another window saved changes. Reload before editing.');
+        if (result.status === 502) throw new Error('ECB rates unavailable. Previous rates retained.');
         if (result.status === 400) throw new Error('Check the selected records and values.');
         if (!result.ok) throw new Error('Could not save. Check the file and restart Q2.');
         return result.json();

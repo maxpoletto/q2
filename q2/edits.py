@@ -86,6 +86,8 @@ def save(path, uuid, revision, action, values):
             account(db, values)
         elif action in ('link','unlink'):
             transfer(db,action,values)
+        elif action == 'rates':
+            db.executemany('INSERT OR REPLACE INTO ecb_rates VALUES(?,?,?,?)',values)
         else:
             raise ValueError('Unknown operation')
         db.execute('UPDATE edit_state SET revision=revision+1')

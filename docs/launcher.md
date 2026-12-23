@@ -14,8 +14,9 @@ The server does not log requests. Keep the private link printed with
 
 The browser removes the launch link's URL fragment with `replaceState` and
 sends the token in the `Authorization` header. After a successful request,
-Q2 saves only the token in `sessionStorage` for that tab and origin. Reloads
-reuse it to fetch the same startup snapshot. A 403 clears a rejected stored
+Q2 saves the token in `sessionStorage` for that tab and origin, alongside
+the optional display preferences. Reloads reuse it to fetch the current
+snapshot. A 403 clears a rejected stored
 token. The private link still works when storage is blocked. A duplicated
 or restored tab may inherit the token. Ctrl-C stops the server and invalidates
 the token. Close the tab to discard the loaded data.
@@ -25,6 +26,13 @@ Accept JSON only, with a bounded request length. The server selects the
 opened file and checks its filesystem identity. A lock serializes changes
 and publication of the revised snapshot. On revision conflicts the server
 refreshes the saved settings and returns 409. The tab can then reload.
+
+An explicit rate refresh requests the public ECB daily XML table from
+Python with a fixed URL, an eight-second timeout and a 64 KiB response
+limit. No user-supplied destination, currency list or file data enters
+the request. Validate the whole table before saving exact coefficients
+by date and currency. For read-only sources the server updates only the
+in-memory snapshot. No background task refreshes rates.
 
 The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
 repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged

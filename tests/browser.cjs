@@ -12,10 +12,14 @@ from test_edits import DESTINATION
 from q2.quicken import open_backup
 from q2.snapshot import snapshot, load
 from q2 import native
+from q2 import rates
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from q2.server import RegisterServer
 import sys
+def fixture_rates():
+    return [('2025-02-21','USD',110,2),('2025-02-21','CHF',93,2)]
+rates.fetch = fixture_rates
 changes = """
     UPDATE ZACCOUNT SET ZTYPENAME='CHECKING', ZACTIVE=1;
     UPDATE ZACCOUNT SET ZTYPENAME='BROKERAGENORMAL' WHERE Z_PK=3;
@@ -173,6 +177,11 @@ async function run(browser, mode) {
             await button('Use defaults').click();
             await button('Save').click();
             await page.locator('#title').getByText('Compte été').waitFor();
+            await button('Totals settings').click();
+            await page.locator('#reporting').selectOption('USD');
+            await button('Refresh ECB rates').click();
+            await page.getByText(/ECB · 2025-02-21/).waitFor();
+            await key('Escape');
             await page.locator('tbody button[data-id="4"]').click();
             const split = page.locator('#details section').filter({hasText:'No linked transaction'});
             await split.getByText('Find transfer').click();
@@ -197,6 +206,7 @@ async function run(browser, mode) {
             assert.equal(await focusedId(),'9');
             await page.reload();
             await page.locator('tbody button[data-id="9"]').click();
+            assert.match(await page.locator('#grand').innerText(),/USD/);
             await button('Unlink transfer').waitFor();
             await button('Go to transfer').click();
             assert.equal(await focusedId(),'4');

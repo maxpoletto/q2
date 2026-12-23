@@ -3,6 +3,7 @@
 import argparse
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 import webbrowser
 
-from . import commands, edits
+from . import commands, edits, fixed, rates
 from .quicken import BackupError
 from .snapshot import load
 
@@ -97,9 +98,16 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4096:
                 return self.send_error(413)
             request = json.loads(self.rfile.read(size).decode('utf-8'))
-            if not isinstance(request,dict) or request.get('action') not in ('account','link','unlink'):
+            if not isinstance(request,dict) or request.get('action') not in ('account','link','unlink','rates'):
                 raise ValueError
-            if not self.server.file:
+            if request['action'] == 'rates':
+                if set(request) != {'revision','action'} or type(request['revision']) is not int:
+                    raise ValueError
+                try:
+                    request['quotes'] = rates.fetch()
+                except (HTTPException,OSError,ValueError):
+                    return self.send_error(502)
+            elif not self.server.file:
                 return self.send_error(403)
             settings = self.server.save(request)
         except edits.Conflict:
@@ -138,12 +146,19 @@ class RegisterServer(ThreadingHTTPServer):
 
     def save(self, request):
         with self.lock:
+            data = json.loads(gzip.decompress(self.snapshot))
+            action = request.pop('action')
+            revision = request.pop('revision')
+            values = request['quotes'] if action == 'rates' else request
+            if not self.file:
+                settings = data.setdefault('settings',dict(version=0,revision=0,accounts={},groups=[],links=[]))
+                settings['rates'] = [[day,'EUR',code,fixed.display(n,s),'ECB'] for day,code,n,s in values]
+                self.snapshot = compressed(data)
+                return settings
             if not os.path.samestat(self.identity, self.file.stat()):
                 raise BackupError('Opened file was replaced')
-            data = json.loads(gzip.decompress(self.snapshot))
             try:
-                settings = edits.save(self.file, self.uuid, request.pop('revision'),
-                                      request.pop('action'), request)
+                settings = edits.save(self.file, self.uuid, revision, action, values)
             except edits.Conflict as exc:
                 data['settings'] = exc.args[0]
                 self.snapshot = compressed(data)
