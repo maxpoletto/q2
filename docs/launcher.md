@@ -27,6 +27,11 @@ opened file and checks its filesystem identity. A lock serializes changes
 and publication of the revised snapshot. On revision conflicts the server
 refreshes the saved settings and returns 409. The tab can then reload.
 
+POST `/market` requires the same headers and request limits. It serves
+the local [catalog, date ranges and valuations](market.md). The browser
+loads Chart.js 4.6.2 locally on demand. The vendored UMD bundle omits its
+source map link. See `q2/web/chart.LICENSE`.
+
 An explicit rate refresh requests the public ECB daily XML table from
 Python with a fixed URL, an eight-second timeout and a 64 KiB response
 limit. No user-supplied destination, currency list or file data enters

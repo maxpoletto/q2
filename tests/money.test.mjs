@@ -13,6 +13,13 @@ const fx = [
 const accounts = ['EUR','EUR','CHF','JPY','USD'].map((currency,id) => ({id,currency}));
 const cash = new Map(['0.005','0.005','-0.96','200',null].map((amount,i) => [i,{amount}]));
 
+test('account values retain fractional contributions through grouping', () => {
+    const values = new Map([[0,{value:['1','3'],stale:true}],[1,{value:['1','3']}]]);
+    const result = totals(accounts.slice(0,2),values,'',null);
+    assert.deepEqual(result.lines,[['EUR','0.67']]);
+    assert.ok(result.stale);
+});
+
 test('dated quotes, inverse, cross, manual priority, conflicts and missing paths', () => {
     const rate = ratesAt(fx, day);
     assert.equal(rounded(rate('CHF','USD').value, 4), '1.2500');

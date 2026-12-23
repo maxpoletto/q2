@@ -33,6 +33,8 @@ ASSETS = {
     "/app.mjs": ("app.mjs", "text/javascript"),
     "/accounts.mjs": ("accounts.mjs", "text/javascript"),
     "/money.mjs": ("money.mjs", "text/javascript"),
+    "/market.mjs": ("market.mjs", "text/javascript"),
+    "/chart.umd.js": ("chart.umd.js", "text/javascript"),
     "/transfers.mjs": ("transfers.mjs", "text/javascript"),
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -84,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_PUT = do_DELETE = do_OPTIONS = do_PATCH = unsupported
 
     def do_POST(self):
-        if self.path != '/settings':
+        if self.path not in ('/settings','/market'):
             return self.unsupported()
         if (not self.server.has_register or self.headers.get_all('Host') != [self.server.host] or
                 self.headers.get_all('Origin') != [self.server.origin] or not self.authenticated()):
@@ -99,7 +101,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4096:
                 return self.send_error(413)
             request = json.loads(self.rfile.read(size).decode('utf-8'))
-            if not isinstance(request,dict) or request.get('action') not in ('account','link','unlink','rates'):
+            if not isinstance(request,dict):
+                raise ValueError
+            if self.path == '/market':
+                if not self.server.market:
+                    return self.send_error(403)
+                if 'self' in request:
+                    raise ValueError
+                return self.json_response(self.server.market.query(request.pop('action'),**request))
+            if request.get('action') not in ('account','link','unlink','rates'):
                 raise ValueError
             if request['action'] == 'rates':
                 if 'day' in request:
@@ -126,7 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         except (OSError, BackupError, sqlite3.Error):
             return self.send_error(503)
-        body = json.dumps(settings).encode()
+        self.json_response(settings)
+
+    def json_response(self, result):
+        body = json.dumps(result, allow_nan=False).encode()
         self.send_response(200)
         self.send_header('Content-Type','application/json')
         self.send_header('Content-Length',str(len(body)))
@@ -143,6 +156,7 @@ class RegisterServer(ThreadingHTTPServer):
     def __init__(self, data, path=None):
         self.has_register = data is not None
         self.snapshot = compressed(data)
+        self.market = getattr(data, 'market', None)
         self.lock = Lock()
         settings = (data or {}).get('settings',{})
         self.file = path.resolve() if path and settings.get('version') == 2 else None
@@ -167,6 +181,8 @@ class RegisterServer(ThreadingHTTPServer):
                 for day,code,n,s in values:
                     rows[day,code] = [day,'EUR',code,fixed.display(n,s),'ECB']
                 settings['rates'] = sorted(rows.values())
+                if self.market:
+                    self.market.rates = settings['rates']
                 self.snapshot = compressed(data)
                 return settings
             if not os.path.samestat(self.identity, self.file.stat()):
@@ -178,6 +194,8 @@ class RegisterServer(ThreadingHTTPServer):
                 self.snapshot = compressed(data)
                 raise
             data['settings'] = settings
+            if self.market:
+                self.market.rates = settings['rates']
             self.snapshot = compressed(data)
             return settings
 

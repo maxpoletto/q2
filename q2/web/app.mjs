@@ -3,6 +3,7 @@ import { buildModel, applyLinks, applySettings, amountText, matches } from './mo
 import { transferEditor } from './transfers.mjs';
 import { compileQuery } from './search.mjs';
 import { accountList } from './accounts.mjs';
+import { marketView } from './market.mjs';
 import { navigation } from './navigation.mjs';
 import { RegisterTable } from './register-table.mjs';
 
@@ -30,8 +31,8 @@ async function fetchSnapshot() {
         // A private launch link still works when the browser blocks storage.
     }
     if (!response.ok) throw new Error('Snapshot unavailable');
-    async function save(action, fields, revision) {
-        const result = await fetch('/settings', {
+    async function save(action, fields, revision, path='/settings') {
+        const result = await fetch(path, {
             method:'POST', redirect:'error', cache:'no-store',
             headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
             body:JSON.stringify({action, revision, ...fields}),
@@ -149,10 +150,12 @@ function register(model, data, save) {
         }
     }
     document.querySelector('.readonly').hidden = data.settings?.version === 2;
-    const sidebar = accountList(model, data, filters, refresh, edit);
+    const queryMarket = (action, fields) => save(action, fields, undefined, '/market');
+    const sidebar = accountList(model, data, filters, refresh, edit, queryMarket);
     const transfer = transferEditor(model,data,edit);
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
-    reconciliation(data, model, show);
+    const review = reconciliation(data, model, show);
+    marketView(model, queryMarket, sidebar, review);
 }
 
 try {
@@ -160,7 +163,7 @@ try {
     if (data) register(buildModel(data), data, save);
     else {
         $('welcome').hidden = false;
-        for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show']) $(id).hidden = true;
+        for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show','markets']) $(id).hidden = true;
     }
     $('status').hidden = true;
     $('workspace').hidden = false;

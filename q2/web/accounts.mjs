@@ -1,6 +1,6 @@
 import {cashAt} from './reconciliation.mjs';
 import {amountText, isVisible} from './model.mjs';
-import {ratesAt, rounded, totals} from './money.mjs';
+import {ratesAt, rounded, totals, places} from './money.mjs';
 
 const $ = id => document.getElementById(id);
 const types = {
@@ -34,10 +34,10 @@ function summary(result) {
         amount.textContent = amountText(text,0) + ' ' + currency;
         block.append(amount);
     }
-    if (result.incomplete) {
+    if (result.incomplete || result.stale) {
         const marker = document.createElement('small');
         marker.className = 'attention';
-        marker.textContent = 'Incomplete';
+        marker.textContent = result.incomplete ? 'Incomplete' : 'Stale';
         block.append(marker);
     }
     return block;
@@ -135,12 +135,41 @@ function accountEditor(model, data, filters, edit) {
     };
 }
 
-export function accountList(model, data, filters, refresh, edit) {
+export function accountList(model, data, filters, refresh, edit, query) {
     accountEditor(model,data,filters,edit);
     const today = new Date();
     const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
         .map(n => String(n).padStart(2, '0')).join('-');
-    const balances = cashAt(data, day);
+    const cash = cashAt(data, day);
+    let balances = cash, request = 0;
+    const mode = $('balance-mode');
+    const info = $('balance-info');
+    const cashText = info.textContent;
+    async function updateValues() {
+        const id = ++request;
+        if (mode.value === 'value') {
+            info.textContent = 'Calculating account values…';
+            try {
+                const result = await query('balances',{day});
+                if (id !== request) return;
+                balances = new Map(Object.entries(result.accounts));
+                info.textContent = 'Cash plus holdings. Click a balance to inspect it. Incomplete accounts are excluded. Stale prices or rates are over seven days old.';
+            } catch {
+                if (id !== request) return;
+                mode.value = 'cash';
+                info.textContent = 'Valuation unavailable. Showing cash only.';
+                balances = cash;
+            }
+        } else {
+            balances = cash;
+            info.textContent = cashText;
+        }
+        remember('q2.balances',mode.value);
+        const scroll = $('groups').scrollTop;
+        render(false);
+        $('groups').scrollTop = scroll;
+    }
+    mode.onchange = updateValues;
     const reporting = $('reporting');
     const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
     for (const code of [...currencies].sort()) reporting.add(new Option(code,code));
@@ -190,6 +219,7 @@ export function accountList(model, data, filters, refresh, edit) {
     function choose(account, update = true) {
         filters.account = account?.id;
         $('account-settings').hidden = !account;
+        $('view-balance').hidden = !account;
         $('title').textContent = account?.name || 'Register';
         $('all').setAttribute('aria-pressed', String(!account));
         for (const button of $('groups').querySelectorAll('button[data-id]')) {
@@ -226,7 +256,7 @@ export function accountList(model, data, filters, refresh, edit) {
         const accounts = [...model.accounts.values()].filter(a => isVisible(a, filters));
         const all = sum(accounts);
         const label = document.createElement('div');
-        label.textContent = 'Cash';
+        label.textContent = balances === cash ? 'Cash' : 'Value';
         const dates = new Set(all.details.filter(d => d.rate?.value && d.rate.day).map(d => d.rate.day));
         if (dates.size) {
             const date = document.createElement('small');
@@ -268,13 +298,25 @@ export function accountList(model, data, filters, refresh, edit) {
                 const name = document.createElement('span');
                 const balance = document.createElement('div');
                 balance.className = 'balance';
-                const amount = amountText(balances.get(account.id)?.amount);
+                const entry = balances.get(account.id);
+                const amount = balances === cash ? amountText(entry?.amount) :
+                    entry?.value ? amountText(rounded(entry.value.map(BigInt),places(account.currency)),0) : '—';
                 const cashOnly = investments.has(account.id) ||
                     /^(BROKERAGE|RETIREMENT|DEFERREDCOMP|MUTUALFUND)/.test(account.type);
                 const currency = document.createElement('small');
                 name.textContent = account.name || 'Unnamed account';
                 label.append(name);
-                currency.textContent = (cashOnly ? 'Cash · ' : '') + (account.currency || '—');
+                const prefix = balances === cash ? (cashOnly ? 'Cash · ' : '') :
+                    !entry?.value ? 'Incomplete · ' : entry.stale ? 'Stale · ' : '';
+                currency.textContent = prefix + (account.currency || '—');
+                if (balances !== cash) {
+                    balance.classList.add('inspect');
+                    balance.title = 'View balance';
+                    balance.onclick = event => {
+                        event.stopPropagation();
+                        $('view-balance').openAccount(account.id);
+                    };
+                }
                 balance.append(amount, currency);
                 button.title = name.textContent;
                 button.dataset.id = account.id;
@@ -301,11 +343,15 @@ export function accountList(model, data, filters, refresh, edit) {
     $('all').onclick = () => select(null);
     $('closed').onchange = $('inactive').onchange = render;
     render();
+    if (preference('q2.balances','cash') === 'value') {
+        mode.value = 'value';
+        updateValues();
+    }
     return {
-        toggle, reveal, render,
+        toggle, reveal, render, day,
         refreshRates() {
             updateRates();
-            render(false);
+            return updateValues();
         },
         state: () => ({account:filters.account, inactive:filters.inactive, closed:filters.closed,
             folded:[...folded], scroll:$('groups').scrollTop}),

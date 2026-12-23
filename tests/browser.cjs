@@ -51,7 +51,7 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank', 'edits'):
+if sys.argv[1] in ('native', 'blank', 'edits','market'):
     import signal
     signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
@@ -60,6 +60,12 @@ if sys.argv[1] in ('native', 'blank', 'edits'):
             native.create(path)
         else:
             src = Path(folder) / 'sample.quickenbackup'
+            if sys.argv[1] == 'market':
+                from test_market import BASIC
+                changes += BASIC + """
+                INSERT INTO ZSECURITYQUOTE (Z_PK,ZSECURITY,ZQUOTEDATE,ZCLOSINGPRICE)
+                    VALUES (31,18,86400,920.5),(32,18,259200,962);
+                """
             if sys.argv[1] == 'edits':
                 changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
@@ -162,7 +168,39 @@ async function run(browser, mode) {
         const key = value => page.keyboard.press(value);
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
-        if (mode === 'edits') {
+        if (mode === 'market') {
+            await button('Market data').click();
+            await page.locator('#instrument').selectOption('2');
+            await page.locator('#market-last').getByText(/962 CAD/).waitFor();
+            await page.locator('#plot canvas').waitFor();
+            assert.equal(await page.evaluate(() => Chart.getChart('series').data.datasets[0].data.length),3);
+            await page.locator('#market-from').fill('2001-01-02');
+            await page.locator('#quote-count').getByText(/2 observations/).waitFor();
+            await page.locator('#quote-count').click();
+            await page.getByText('920.5', {exact:true}).waitFor();
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS + '/prices.png'});
+            await page.locator('#market-kind').selectOption('fx');
+            await page.locator('#fx-base').selectOption('EUR');
+            await page.locator('#fx-target').selectOption('USD');
+            await page.locator('#market-last').getByText(/1.25 USD/).waitFor();
+            await button('Invert pair').click();
+            await page.locator('#market-last').getByText(/0.8 EUR/).waitFor();
+            await page.setViewportSize({width:375,height:710});
+            assert.ok(await page.locator('#market').evaluate(el => el.scrollWidth <= el.clientWidth));
+            await key('Escape');
+            await page.setViewportSize({width:1340,height:800});
+            await button('Totals settings').click();
+            await page.locator('#balance-mode').selectOption('value');
+            await key('Escape');
+            await page.locator('#grand').getByText('Stale').waitFor();
+            await page.locator('#groups [data-id="3"] .balance').click();
+            await page.locator('#valuation').getByText(/283.5 USD/).waitFor();
+            await page.locator('#value-date').fill('2001-01-01');
+            await page.locator('#valuation').getByText(/−0.25 USD/).waitFor();
+            await button('Review movements').click();
+            assert.equal(await page.locator('#as-of').inputValue(),'2001-01-01');
+            assert.ok(await page.locator('#results details[open] details[open]').count());
+        } else if (mode === 'edits') {
             const choices = () => page.locator('#reporting option').allTextContents();
             const accountCurrencies = ['By currency','EUR','GBP','USD'];
             assert.deepEqual(await choices(),accountCurrencies);
@@ -648,7 +686,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['market','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

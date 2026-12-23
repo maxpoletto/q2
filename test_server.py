@@ -65,6 +65,18 @@ class LocalServerTests(unittest.TestCase):
         for method in ['PUT', 'HEAD', 'OPTIONS', 'POST', 'DELETE']:
             self.assertEqual(self.request(method=method, **self.auth)[0].status, 405)
 
+    def test_only_authorized_local_market_queries(self):
+        from test_reconcile import read
+        self.start(server.RegisterServer(read()))
+        def query(data, **extra):
+            return self.request('/market','POST',json.dumps(data),Origin=self.origin,
+                                **{'Content-Type':'application/json'},**extra)
+        price = dict(action='prices',security='11')
+        self.assertEqual(query(price)[0].status,403)
+        self.assertEqual(query(dict(price,end='0'),**self.auth)[0].status,400)
+        self.assertEqual(query(dict(price,action='account'),**self.auth)[0].status,400)
+        self.assertEqual(json.loads(query(price,**self.auth)[1])['points'][0][1],'283.5')
+
     def test_protected_edits(self):
         headers = {**self.auth,'Origin':self.origin,'Content-Type':'application/json'}
         def post(body='{}',**kwargs):

@@ -277,6 +277,41 @@ dd { text-align: right; white-space: pre-line; }
 #breakdown { border-top: 1px solid var(--line); }
 #breakdown strong { display: block; margin-top: 16px; }
 #breakdown p { margin-top: 10px; }
+.settings.wide { width: min(780px,96%); }
+#view-balance, #markets .icon, #invert, .wide .action { color: var(--primary); }
+#view-balance, .wide .action { font-size: 13px; }
+.inspect:hover, #view-balance:hover, .wide .action:hover { text-decoration: underline; }
+.market-fields, #pair { display: flex; gap: 14px; align-items: end; }
+.market-fields > *, #pair label { flex: 1; min-width: 0; }
+#pair, #symbol-field { flex: 2; }
+#invert { font-size: 21px; height: 40px; }
+.range button { flex: none; }
+#market-last { font-size: 24px; font-weight: 600; letter-spacing: -.4px; }
+#market-note, #value-lines p { font-size: 13px; }
+#plot { height: clamp(170px,32vh,320px); position: relative; overflow: hidden; }
+#series { max-width: 100%; }
+#quotes summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+#quote-rows { max-height: 24vh; overflow: auto; margin-top: 8px; }
+#quote-rows div { display: grid; grid-template-columns: 6.5em 1fr 1fr; gap: 10px;
+    padding: 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#quote-rows span:nth-child(2) { text-align: right; }
+#value-lines article { padding: 14px 0; border-top: 1px solid var(--line); }
+#value-lines article:first-child { padding-top: 0; border: none; }
+#value-lines strong { display: block; margin-bottom: 4px; }
+#value-lines p { color: var(--soft); }
+#value-lines .issue { color: #935300; }
+#value-lines button { margin: 8px 20px 0 0; }
+@media (max-width:1180px) {
+    #markets span { display: none; }
+    header { gap: 8px; }
+}
+@media (max-width:580px) {
+    .wide section { padding: 15px; }
+    .market-fields { display: grid; grid-template-columns: minmax(0,1fr); }
+    .range { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+    .range button { grid-column: span 2; height: 32px; }
+    .wide input { font-size: 12px; }
+}
 @media (max-width: 480px) {
     #help { max-height: 100dvh; border-radius: 0; }
     #help section { padding: 0 15px 10px; font-size: 12px; }

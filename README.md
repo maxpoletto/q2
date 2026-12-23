@@ -102,7 +102,18 @@ outside Q2's scope, so retain it too.
   accounts start hidden. Use the two checkboxes to include them. The sidebar
   shows cash balances through the local date when you opened the register.
   Filters leave them unchanged. A dash indicates an unknown balance.
-  Investment balances exclude the market value of securities.
+  To add securities, open the sidebar cog and change **Cash only** to
+  **Account value**. Click a value or select an account and click
+  **Balance** to inspect its cash, units, closes, FX and contributions at
+  any cutoff. **Review movements** opens the relevant lot history.
+  A price or FX rate over seven days old marks the value **Stale**.
+  Incomplete accounts are excluded from totals. Check prices and units
+  against a statement before using these estimates.
+- **Market data** charts a single share or fund unit, including securities
+  you no longer own. Check the name, currency and ID for shared tickers.
+  Choose **Exchange rate** to chart a pair or invert it. Dates filter the
+  series independently of the register. Expand **observations** to read
+  exact closes, displayed exchange rates, dates and sources.
 - Click a group heading to fold or expand it. IRA, Roth IRA, 401(k) and
   403(b) accounts start under **Retirement accounts**. Pressing `a`
   reopens the selected account's group. Use Left/Right on a group heading
@@ -113,7 +124,7 @@ outside Q2's scope, so retain it too.
   file, including closed and inactive accounts. The breakdown lists the
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
-  The totals include debt and cash only. They exclude securities.
+  Totals follow the selected balance mode.
 - To get new rates, open the sidebar cog and click **Refresh ECB rates**.
   Q2 downloads the complete [ECB reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
   The latest publication may predate today. The sidebar gives the oldest

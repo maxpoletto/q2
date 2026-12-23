@@ -169,6 +169,7 @@ export function reconciliation(data, model, show) {
             for (const c of result.cash.filter(c => c.currency === currency)) {
                 const id = c.account_id;
                 const row = detail(name(id), 'Cash  ' + amountText(c.amount) + ' ' + (currency || ''));
+                row.dataset.account = id;
                 const account = model.accounts.get(id);
                 const flags = [account.closed ? 'Closed' : account.active === 0 ? 'Inactive' : 'Active',
                     c.count + ' transactions', c.posting_gaps + ' posting gaps'];
@@ -179,6 +180,7 @@ export function reconciliation(data, model, show) {
                 for (const h of result.holdings.filter(h => h.account_id === id)) {
                     const pid = h.position_id;
                     const position = detail(security(pid), h.uncertain ? 'Review' : amountText(h.units, 0) + ' units');
+                    position.dataset.position = pid;
                     position.append(el('p', 'Lot units ' + amountText(h.units,0) + '  /  Register units ' +
                         amountText(h.register_units,0) + '  /  Basis ' + amountText(h.cost_basis) + ' ' + currency));
                     for (const lot of result.lots.filter(l => l.position_id === pid)) {
@@ -221,4 +223,14 @@ export function reconciliation(data, model, show) {
     select.onchange = () => { if (select.value) { day.value = select.value; refresh(); } };
     document.querySelector('#reconcile').onclick = () => { refresh(); dialog.showModal(); };
     dialog.querySelector('button').onclick = () => dialog.close();
+    return (cutoff, id, pid) => {
+        day.value = cutoff;
+        refresh();
+        dialog.showModal();
+        const account = content.querySelector('[data-account="' + id + '"]');
+        const position = account.querySelector('[data-position="' + pid + '"]');
+        account.open = true;
+        if (position) position.open = true;
+        (position || account).scrollIntoView({block:'start'});
+    };
 }

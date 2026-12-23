@@ -18,7 +18,7 @@ export function rounded([n,d], places) {
         (places ? digits.slice(0,-places) + '.' + digits.slice(-places) : digits);
 }
 
-function places(currency) {
+export function places(currency) {
     if (!/^[A-Z]{3}$/.test(currency)) return 2;
     return new Intl.NumberFormat('en', {style:'currency',currency}).resolvedOptions().maximumFractionDigits;
 }
@@ -77,9 +77,10 @@ export function totals(accounts, cash, target, rates) {
     for (const account of accounts) {
         const currency = account.currency || '—';
         if (!sums.has(currency)) sums.set(currency,null);
-        const amount = cash.get(account.id)?.amount;
-        if (amount == null || !account.currency) missing.push(account);
-        else sums.set(currency,add(sums.get(currency) || [0n,1n],decimal(amount)));
+        const balance = cash.get(account.id);
+        const amount = balance?.value?.map(BigInt) ?? (balance?.amount != null && decimal(balance.amount));
+        if (!amount || !account.currency) missing.push(account);
+        else sums.set(currency,add(sums.get(currency) || [0n,1n],amount));
     }
     const lines = [], details = [];
     let total = null;
@@ -94,5 +95,6 @@ export function totals(accounts, cash, target, rates) {
     }
     const incomplete = Boolean(missing.length || (target && lines.length));
     if (target && accounts.length) lines.unshift([target,total && rounded(total,places(target))]);
-    return {lines,details,missing,incomplete};
+    const stale = accounts.some(a => cash.get(a.id)?.stale);
+    return {lines,details,missing,incomplete,stale};
 }

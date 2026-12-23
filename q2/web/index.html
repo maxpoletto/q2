@@ -36,10 +36,15 @@
           <div class="account-title">
             <h1 id="title">Register</h1>
             <button class="cog" id="account-settings" aria-label="Account settings" title="Account settings" hidden>⚙</button>
+            <button id="view-balance" hidden>Balance</button>
           </div>
           <div id="summary" aria-live="polite"></div>
         </div>
         <span class="readonly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Read-only</span>
+        <button id="markets" class="outline" aria-label="Market data" title="Market data">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-6 4 3 6-8"/></svg>
+          <span>Market data</span>
+        </button>
         <button id="reconcile" class="outline">Reconciliation</button>
         <button id="checks" class="outline"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6q0 5-8 9-8-4-8-9V6zM8.5 12l2.5 2.5 5-5"/></svg>Migration checks<span id="issues"></span></button>
       </header>
@@ -130,11 +135,14 @@
   </dialog>
   <dialog id="totals" class="settings" aria-labelledby="totals-title">
     <div class="panel-header">
-      <h2 id="totals-title">Cash totals</h2>
+      <h2 id="totals-title">Balances and totals</h2>
       <button aria-label="Close totals settings">×</button>
     </div>
     <section>
-      <p>Includes signed cash balances and debt. Securities are excluded.</p>
+      <label>Balances <select id="balance-mode">
+        <option value="cash">Cash only</option><option value="value">Account value</option>
+      </select></label>
+      <p id="balance-info">Includes signed cash balances and debt. Securities are excluded.</p>
       <label>Show totals <select id="reporting"><option value="">By currency</option></select></label>
       <button id="include-all" class="outline">Include all accounts</button>
       <div id="breakdown"></div>
@@ -192,6 +200,45 @@
       <button id="close" aria-label="Close" autofocus>×</button>
     </div>
     <div id="details"></div>
+  </dialog>
+  <dialog id="market" class="settings wide" aria-labelledby="market-title">
+    <div class="panel-header">
+      <h2 id="market-title">Market data</h2><button aria-label="Close market data">×</button>
+    </div>
+    <section>
+      <div class="market-fields">
+        <label>Series<select id="market-kind">
+          <option value="prices">Share price or NAV</option><option value="fx">Exchange rate</option>
+        </select></label>
+        <label id="symbol-field">Security<select id="instrument"></select></label>
+        <div id="pair" hidden>
+          <label>From<select id="fx-base"></select></label>
+          <button id="invert" title="Invert pair" aria-label="Invert pair">⇄</button>
+          <label>To<select id="fx-target"></select></label>
+        </div>
+      </div>
+      <div class="market-fields range">
+        <label>From date<input id="market-from" type="date"></label>
+        <label>Through<input id="market-to" type="date"></label>
+        <button class="outline" id="market-reset">All dates</button>
+      </div>
+      <div><strong id="market-last"></strong><p id="market-note" class="muted"></p></div>
+      <div id="plot" hidden><canvas id="series" role="img" aria-label="Historical prices"></canvas></div>
+      <details id="quotes">
+        <summary id="quote-count"></summary>
+        <div id="quote-rows"></div>
+      </details>
+      <p id="market-error" role="status"></p>
+    </section>
+  </dialog>
+  <dialog id="valuation" class="settings wide" aria-labelledby="value-title">
+    <div class="panel-header">
+      <h2 id="value-title">Balance</h2><button aria-label="Close balance">×</button>
+    </div>
+    <section>
+      <label>Through<input type="date" id="value-date"></label>
+      <div id="value-lines"></div>
+    </section>
   </dialog>
 </body>
 </html>
