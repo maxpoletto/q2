@@ -43,7 +43,21 @@ def account(db, values):
         db.execute('INSERT INTO account_settings VALUES(?,?,?)', (key,name,group))
 
 
-def transfer(db, action, values):
+def review(db, action, values):
+    if set(values) != {'entry'}:
+        raise ValueError('Expected one transfer entry')
+    key = identifier(values['entry'])
+    if action == 'reopen':
+        result = db.execute('DELETE FROM reviewed_transfers WHERE entry_id=?',(key,))
+    else:
+        if key not in native.reviewable(db):
+            raise ValueError('Expected an unlinked transfer reference')
+        result = db.execute('INSERT OR IGNORE INTO reviewed_transfers VALUES(?)',(key,))
+    if not result.rowcount:
+        raise ValueError('Review state already set')
+
+
+def transfer(db, action, values, version):
     if set(values) != {'entry','other'}:
         raise ValueError('Invalid transfer fields')
     pair = sorted(identifier(v) for v in values.values())
@@ -52,6 +66,9 @@ def transfer(db, action, values):
         if not result.rowcount:
             raise ValueError('Only a manual link can be removed')
         return
+    if version >= 4 and db.execute(
+            'SELECT 1 FROM reviewed_transfers WHERE entry_id IN (?,?)',pair).fetchone():
+        raise ValueError('Reopen the reviewed transfer before linking')
     if db.execute("""
         SELECT 1 FROM transfers WHERE entry_id IN (?,?) OR other_entry_id IN (?,?)
         UNION ALL
@@ -81,13 +98,15 @@ def save(path, uuid, revision, action, values):
         if action == 'account':
             account(db, values)
         elif action in ('link','unlink'):
-            transfer(db,action,values)
+            transfer(db,action,values,version)
+        elif version >= 4 and action in ('review','reopen'):
+            review(db,action,values)
         elif action == 'rates':
             db.executemany('INSERT OR REPLACE INTO ecb_rates VALUES(?,?,?,?)',values)
-        elif version == 3 and action in ('price','watch'):
+        elif version >= 3 and action in ('price','watch'):
             from . import history
             history.edit(db,action,values)
-        elif version == 3 and action in ('listing','feed'):
+        elif version >= 3 and action in ('listing','feed'):
             from . import eod
             eod.edit(db,action,values)
         else:

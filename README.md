@@ -32,7 +32,7 @@ Each command opens the default browser and keeps a local server running
 until you press Ctrl-C. Close the tab to discard the loaded records.
 `q2` reopens the path in `~/.config/q2/last-file`. Without a usable path,
 it shows opening instructions. Opening a file never upgrades its schema.
-Previously enabled market updates can add observations to a version 3 file.
+Previously enabled market updates can add observations to files using version 3 or later.
 
 Use `q2 --no-browser` to print a private launch link instead. Anyone with
 that link and access to your local server can read the register. Avoid
@@ -45,8 +45,9 @@ original private link or run `q2` again.
 
 ## Create a Q2 file
 
-New files use version 3. Versions 1 and 2 remain readable. To make a version 3
-copy, choose a new destination and open the result.
+New files use version 4, which saves transfer review decisions. Versions 1
+through 3 retain their existing features. To upgrade, choose a new destination
+and open the resulting copy.
 
 ```sh
 q2 upgrade data/main.q2 data/working.q2
@@ -157,7 +158,7 @@ outside Q2's scope, so retain it too.
   file, including closed and inactive accounts. The breakdown lists the
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
-- In version 3, open **Market data** and choose **Track another security**
+- In version 3 or later, open **Market data** and choose **Track another security**
   to add a local ticker without creating an account or buying shares.
   **Manual price** saves a positive close in the listing currency for one
   date. The observation list also shows the original price. Choose that
@@ -165,16 +166,16 @@ outside Q2's scope, so retain it too.
 - To get new rates, open the sidebar cog and click **Refresh ECB rates**.
   Q2 downloads the complete [ECB reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
   The latest publication may predate today. The sidebar gives the oldest
-  rate date used. Check individual dates in the breakdown. Version 2 and 3
-  files save the rates for offline use and backups.
+  rate date used. Check individual dates in the breakdown. Files from
+  version 2 onward save the rates for offline use and backups.
   Other sources keep them for the current server session.
-- For automatic updates in version 3, open **Market data → ECB exchange
+- For automatic updates in version 3 or later, open **Market data → ECB exchange
   rate history → Enable ECB history**. This downloads public tables,
   keeps observations for currencies in the file, and checks again on
   startup and daily while running. Inspect coverage, **Refresh now** or
   **Pause updates** there. Pausing preserves saved history. Only published
   rates are available. A currency or a date can be missing.
-- In a version 2 or 3 Q2 file, select an account and use the cog beside its
+- In Q2 files from version 2 onward, select an account and use the cog beside its
   title. Rename it or choose a different group, including **New group…**.
   Save applies to this file and its future backups. Empty groups disappear
   from the sidebar but remain available in the picker. **Use defaults**
@@ -203,10 +204,10 @@ outside Q2's scope, so retain it too.
   the destination account's currency using the source transaction's
   entered date. Widen the 5% tolerance or show all opposing amounts.
   If that day's rate is missing, **Look up ECB rate** checks the public
-  history. Version 2 and 3 files save the day's rates for reuse. Without an
+  history. Files from version 2 onward save the day's rates for reuse. Without an
   exact-date quote, including on weekends and holidays, Q2 shows all
   opposing amounts in the date range and disables the FX tolerance.
-  In a version 2 or 3 file, select the matching entry and confirm **Link transfer**.
+  In version 2 or later, select the matching entry and confirm **Link transfer**.
   **Unlink transfer** reverses a manual link. Both actions preserve the
   original amounts, splits and Quicken references.
 - Scroll through all matching transactions with the wheel, trackpad or
@@ -233,9 +234,9 @@ design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
 
 ## Optional daily security prices
 
-Imported and manual prices work offline. For automatic prices on version 3
-files, set `Q2_EODHD_TOKEN` in the environment that starts Q2. Only use
-the token with files you trust. Enabled listings in a restored file also
+Imported and manual prices work offline. For automatic prices on files
+using version 3 or later, set `Q2_EODHD_TOKEN` in the environment that starts
+Q2. Only use the token with files you trust. Enabled listings in a restored file also
 resume downloads when the key is present. Check the provider's
 [history limits and quotas](https://eodhd.com/help/plans) first.
 

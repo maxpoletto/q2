@@ -136,6 +136,26 @@ def migration_checks(db):
     return checks
 
 
+def unlinked_transfers(db, *, native=False):
+    """Read the original references and identify excluded opening balances."""
+    # Both source formats store exact zero numerically in their underlying
+    # tables. The native register views instead expose formatted amounts.
+    refs = "main.transfer_references" if native else "transfers"
+    for status, entry, transaction, payee, single_zero in db.execute(f"""
+        SELECT r.status, e.id, e.transaction_id, p.name,
+               t.entity='CashFlowTransaction' AND t.amount=0 AND e.amount=0
+               AND NOT EXISTS (SELECT 1 FROM main.entries other
+                               WHERE other.transaction_id=e.transaction_id AND other.id<>e.id)
+        FROM {refs} r JOIN main.entries e ON r.entry_id=e.id
+        LEFT JOIN main.transactions t ON t.id=e.transaction_id
+        LEFT JOIN main.payees p ON p.id=t.payee_id
+        WHERE r.status IN ('unresolved', 'account_only') ORDER BY e.id
+    """):
+        opening = (single_zero and isinstance(payee, str) and
+                   payee.strip().casefold() in ('opening balance', 'opening cash balance'))
+        yield status,entry,transaction,opening
+
+
 def migration_review(db):
     """Separate zero opening references from findings without editing the source."""
     def ids(query):
@@ -155,20 +175,8 @@ def migration_review(db):
         "other": ids("SELECT id FROM transactions EXCEPT SELECT id FROM register ORDER BY id"),
     }
     openings = []
-    # Both source formats store exact zero numerically in their underlying
-    # tables. The native register views instead expose formatted amounts.
-    for status, entry, transaction, payee, single_zero in db.execute("""
-        SELECT r.status, e.id, e.transaction_id, p.name,
-               t.entity='CashFlowTransaction' AND t.amount=0 AND e.amount=0
-               AND NOT EXISTS (SELECT 1 FROM main.entries other
-                               WHERE other.transaction_id=e.transaction_id AND other.id<>e.id)
-        FROM transfers r JOIN main.entries e ON r.entry_id=e.id
-        LEFT JOIN main.transactions t ON t.id=e.transaction_id
-        LEFT JOIN main.payees p ON p.id=t.payee_id
-        WHERE r.status IN ('unresolved', 'account_only') ORDER BY e.id
-    """):
-        if (single_zero and isinstance(payee, str) and
-                payee.strip().casefold() in ('opening balance', 'opening cash balance')):
+    for status, entry, transaction, opening in unlinked_transfers(db):
+        if opening:
             openings.append(str(entry))
         else:
             checks[status].append([str(entry), str(transaction)])

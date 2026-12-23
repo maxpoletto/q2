@@ -168,6 +168,29 @@ class LocalServerTests(unittest.TestCase):
             self.assertEqual(response.status,200)
             self.assertEqual([r[0] for r in json.loads(body)['rates']],['2003-02-03','2025-01-03'])
 
+    def test_review_endpoints_require_authorization_and_update_the_snapshot(self):
+        from q2 import native
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'register.q2'
+            src = path.with_suffix('.quickenbackup')
+            src.write_bytes(sample().getvalue())
+            native.import_file(src,path)
+            self.start(server.RegisterServer(server.load(path),path))
+
+            def post(action, revision, **auth):
+                body = json.dumps(dict(action=action,revision=revision,entry='6'))
+                return self.request('/settings','POST',body,Origin=self.origin,
+                                    **auth,**{'Content-Type':'application/json'})[0].status
+
+            self.assertEqual(post('review',0),403)
+            self.assertEqual(post('review',0,**self.auth),200)
+            self.assertEqual(post('reopen',0,**self.auth),409)
+            data = json.loads(gzip.decompress(self.request(**self.auth)[1]))
+            self.assertEqual(data['settings']['reviewed'],['6'])
+            self.assertEqual(data['checks']['unresolved'],[['6','4']])
+            self.assertEqual(post('reopen',1,**self.auth),200)
+            self.assertEqual(server.load(path)['settings']['reviewed'],[])
+
     def test_edit_conflict_refreshes_snapshot_and_replaced_file_is_rejected(self):
         from q2 import native, edits
         with TemporaryDirectory() as folder:

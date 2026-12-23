@@ -1,6 +1,6 @@
 # Native Q2 file
 
-A standalone SQLite database has application ID `Q2DB`, user version 1, 2 or 3 and a
+A standalone SQLite database has application ID `Q2DB`, user version 1 through 4 and a
 single immutable metadata row. The UUID scopes native integer keys. Opening
 checks the schema, SQLite integrity and foreign keys before exposing data.
 SQLite 3.46.1 can skip CHECK constraint violations on read-only files.
@@ -69,7 +69,7 @@ command works on an independent copy and compares every original table
 before publishing. Native readers and backups use SQLite read transactions
 and file locking so they see a consistent revision.
 
-Edits use a short immediate transaction on an existing v2 or v3 file, with
+Edits use a short immediate transaction on an existing file from version 2 onward, with
 schema, file UUID and revision checks under lock. Each successful edit
 increments the revision. Display overrides reference account IDs.
 Manual links pair two existing unpaired entries from distinct accounts
@@ -90,3 +90,18 @@ are date specific. Prices from the import remain intact. Additional watch
 symbols receive security IDs without any source record, position or cash
 movement. The market service rechecks the file identity, schema and UUID
 in a fresh SQLite transaction for each request.
+
+## Version 4
+
+`reviews.sql` adds `reviewed_transfers`, keyed by the imported
+`transfer_references.entry_id`. Each row records a decision that the
+reference needs no link. Reopening removes that decision. Both actions
+use the settings revision and a single entry ID. The original reference,
+transaction, amounts and other legs of a split stay intact.
+
+The reader and editor share the same rule for excluding zero opening
+balances. Validation also rejects a review on a manually linked entry.
+Both sides of a proposed manual link must be free of reviews. The settings
+snapshot carries reviewed IDs separately from the original migration
+findings. The upgrade command adds the table to a verified copy, leaving
+existing settings, links, prices and rates intact.

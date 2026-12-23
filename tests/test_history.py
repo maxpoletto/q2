@@ -40,7 +40,7 @@ class NativeHistoryTests(unittest.TestCase):
         new = self.root/'new.q2'
         native.upgrade(old,new)
         upgraded = load(new)
-        self.assertEqual(upgraded['settings']['version'],3)
+        self.assertEqual(upgraded['settings']['version'],4)
         self.assertEqual(upgraded['settings']['accounts']['1']['name'],'New')
         self.assertEqual(upgraded['settings']['rates'][0][3],'2.3')
         self.assertEqual(old.read_bytes(),before)

@@ -29,7 +29,7 @@ def connect(path, identity, uuid, *, write=False):
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
-        if native.check_schema(db)!=3 or db.execute('SELECT file_uuid FROM file_info').fetchone()[0]!=uuid:
+        if native.check_schema(db)<3 or db.execute('SELECT file_uuid FROM file_info').fetchone()[0]!=uuid:
             raise BackupError('File changed')
         yield db
 

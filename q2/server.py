@@ -121,7 +121,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not request.keys() <= {'action','account','security','day','base','target','start','end'}:
                     raise ValueError
                 return self.json_response(self.server.market.query(request.pop('action'),**request))
-            if request.get('action') not in ('account','link','unlink','rates','price','watch','listing','feed'):
+            if request.get('action') not in ('account','link','unlink','review','reopen',
+                                             'rates','price','watch','listing','feed'):
                 raise ValueError
             if request['action'] == 'rates':
                 if 'day' in request:

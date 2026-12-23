@@ -10,17 +10,18 @@ import sqlite3
 import tempfile
 from uuid import uuid4
 
-from .quicken import BackupError
+from .quicken import BackupError, unlinked_transfers
 
 APPLICATION_ID = int.from_bytes(b'Q2DB', 'big')
-VERSION = 3
+VERSION = 4
 SCHEMA = Path(__file__).with_suffix('.sql').read_text('utf-8')
 EXTENSION = Path(__file__).with_name('edits.sql').read_text('utf-8')
 HISTORY = Path(__file__).with_name('history.sql').read_text('utf-8')
+REVIEWS = Path(__file__).with_name('reviews.sql').read_text('utf-8')
 
 
 def schema(version):
-    return '\n'.join((SCHEMA, EXTENSION, HISTORY)[:version])
+    return '\n'.join((SCHEMA, EXTENSION, HISTORY, REVIEWS)[:version])
 
 
 def _schema(db):
@@ -39,7 +40,7 @@ def check_schema(db):
     if db.execute('PRAGMA application_id').fetchone()[0] != APPLICATION_ID:
         raise BackupError('Expected a native Q2 file')
     version = db.execute('PRAGMA user_version').fetchone()[0]
-    if version not in (1,2,3):
+    if version not in (1,2,3,4):
         raise BackupError('Unsupported Q2 file version')
     if _schema(db) != _expected_schema(version) or not db.execute('SELECT id FROM file_info').fetchone():
         raise BackupError('Invalid Q2 schema or missing metadata')
@@ -51,7 +52,7 @@ def check_schema(db):
 def settings(db):
     version = db.execute('PRAGMA user_version').fetchone()[0]
     result = dict(version=version, uuid=db.execute('SELECT file_uuid FROM file_info').fetchone()[0],
-                  revision=0, groups=[], accounts={}, links=[], rates=[])
+                  revision=0, groups=[], accounts={}, links=[], rates=[], reviewed=[])
     if version >= 2:
         from .fixed import display
         result['revision'] = db.execute('SELECT revision FROM edit_state').fetchone()[0]
@@ -61,7 +62,18 @@ def settings(db):
         result['links'] = [[str(a),str(b)] for a,b in db.execute('SELECT * FROM manual_transfers')]
         result['rates'] = [[day,'EUR',code,display(rate,scale),'ECB'] for day,code,rate,scale in
                            db.execute('SELECT * FROM ecb_rates ORDER BY quote_date,currency')]
+    if version >= 4:
+        result['reviewed'] = [str(key) for key, in db.execute(
+            'SELECT entry_id FROM reviewed_transfers ORDER BY entry_id')]
     return result
+
+
+def reviewable(db):
+    """Manual links mask imported references until the user unlinks them."""
+    linked = {key for pair in db.execute('SELECT entry_id,other_entry_id FROM manual_transfers')
+              for key in pair}
+    return {key for _,key,_,opening in unlinked_transfers(db,native=True)
+            if not opening and key not in linked}
 
 
 def compatible_pair(db, pair):
@@ -103,6 +115,10 @@ def validate(db):
         for pair in db.execute('SELECT entry_id,other_entry_id FROM manual_transfers'):
             if not compatible_pair(db,pair):
                 raise BackupError('Incompatible manual transfer')
+    if version >= 4:
+        reviewed = {key for key, in db.execute('SELECT entry_id FROM reviewed_transfers')}
+        if reviewed and not reviewed <= reviewable(db):
+            raise BackupError('Invalid transfer review')
 
 
 def _sidecars(path):

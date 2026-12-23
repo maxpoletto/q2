@@ -46,7 +46,7 @@ and caches it in memory for the current day. The archive is limited to
 day's rates enter the register and its saved settings. A missing publication
 leaves existing rates unchanged.
 
-Version 3 supports an opt-in [history worker](market.md) using those
+Versions 3 and later support an opt-in [history worker](market.md) using those
 same fixed URLs. The browser requests coverage and current rates via
 `/market`. Opening the transfer finder queries the local cache for the
 exact source day. The user can still request an explicit lookup.

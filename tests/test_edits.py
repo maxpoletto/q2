@@ -8,7 +8,7 @@ from unittest.mock import patch
 from q2 import native, edits
 from q2.quicken import BackupError
 from q2.snapshot import load
-from tests.fixtures import DESTINATION, sample
+from tests.fixtures import DESTINATION, OPENINGS, sample
 
 
 class EditTests(unittest.TestCase):
@@ -79,6 +79,88 @@ class EditTests(unittest.TestCase):
         self.save('unlink',3,entry='6',other='11')
         self.data['settings']['revision'] = 4
         self.assertEqual(load(self.path),self.data)
+
+    def test_review_is_per_entry_reversible_and_backed_up(self):
+        self.assertEqual(self.data['checks']['account_only'],[['5','4']])
+        self.assertEqual(self.data['checks']['unresolved'],[['6','4']])
+        state = self.save('review',entry='6')
+        self.assertEqual(state['reviewed'],['6'])
+        self.assertEqual(load(self.path),dict(self.data,settings=state))
+        with self.assertRaises(edits.Conflict):
+            self.save('reopen',entry='6')
+        with self.assertRaises(ValueError):
+            self.save('review',1,entry='6')
+        state = self.save('review',1,entry='5')
+        self.assertEqual(state['reviewed'],['5','6'])
+        backup = self.path.with_name('backup.q2')
+        restored = self.path.with_name('restore.q2')
+        native.backup(self.path,backup)
+        native.backup(backup,restored)
+        self.assertEqual(load(restored),dict(self.data,settings=state))
+        self.assertEqual(self.save('reopen',2,entry='5')['reviewed'],['6'])
+        self.save('reopen',3,entry='6')
+        self.data['settings']['revision'] = 4
+        self.assertEqual(load(self.path),self.data)
+
+    def test_review_rejects_bad_requests_and_both_sides_of_links(self):
+        for fields in ({},{'entry':5},{'entry':'5','other':'9'},{'entry':'1'},
+                       {'entry':'3'},{'entry':'4'},{'entry':'999'}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.save('review',**fields)
+        with self.assertRaises(ValueError):
+            self.save('reopen',entry='6')
+        self.save('review',entry='5')
+        for a,b in [('5','9'),('9','5')]:
+            with self.assertRaises(ValueError):
+                self.save('link',1,entry=a,other=b)
+        self.save('reopen',1,entry='5')
+        self.save('link',2,entry='5',other='9')
+        with self.assertRaises(ValueError):
+            self.save('review',3,entry='5')
+        self.save('unlink',3,entry='9',other='5')
+        self.assertEqual(self.save('review',4,entry='5')['reviewed'],['5'])
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute('INSERT INTO manual_transfers VALUES(5,9)')
+            db.commit()
+        with self.assertRaises(BackupError):
+            load(self.path)
+
+    def test_zero_openings_are_already_excluded(self):
+        src = self.path.with_suffix('.quickenbackup')
+        src.write_bytes(sample(OPENINGS).getvalue())
+        self.path = self.path.with_name('openings.q2')
+        native.import_file(src,self.path)
+        self.uuid = load(self.path)['settings']['uuid']
+        for key in ('9','10'):
+            with self.assertRaises(ValueError):
+                self.save('review',entry=key)
+
+    def test_v3_upgrade_keeps_prices_links_and_original(self):
+        old = self.path.with_name('old.q2')
+        src = self.path.with_suffix('.quickenbackup')
+        src.write_bytes(sample(DESTINATION+"UPDATE ZSECURITY SET ZCURRENCY='USD';").getvalue())
+        with patch('q2.native.VERSION',3):
+            native.import_file(src,old)
+        self.uuid = load(old)['settings']['uuid']
+        self.path = old
+        self.save('link',entry='5',other='9')
+        self.save('price',1,security='1',day='2001-01-01',price='125')
+        with self.assertRaises(ValueError):
+            self.save('review',2,entry='6')
+        before = old.read_bytes()
+        data = load(old)
+        upgraded = old.with_name('new.q2')
+        native.upgrade(old,upgraded)
+        current = load(upgraded)
+        data['settings']['version'] = 4
+        self.assertEqual(current,data)
+        self.assertEqual(current.market.query('prices',security='1'),
+                         data.market.query('prices',security='1'))
+        self.path = upgraded
+        state = self.save('review',2,entry='6')
+        self.assertEqual(state['links'],[['5','9']])
+        self.assertEqual(state['reviewed'],['6'])
+        self.assertEqual(old.read_bytes(),before)
 
     def test_corrupt_revision_or_reused_leg(self):
         with closing(sqlite3.connect(self.path)) as db:
