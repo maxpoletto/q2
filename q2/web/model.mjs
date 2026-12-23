@@ -58,6 +58,7 @@ export function buildModel(data) {
     }
     const rows = Array.from(model.register.values());
     const ranks = amountRanks(rows.map(row => row.amount));
+    for (const account of model.accounts.values()) account.original = account.name;
     for (const row of rows) {
         row.entries = [];
         row.changes = [];
@@ -76,9 +77,20 @@ export function buildModel(data) {
         row.subtitle = row.security || (row.note !== row.title && row.note) || row.fi_note || '';
         row.category = row.entries.length > 1 ? 'Split · ' + row.entries.length
             : row.entries[0]?.category?.replaceAll(':', ' › ') || 'Uncategorized';
+    }
+    applySettings(model, data.settings);
+    return model;
+}
+
+export function applySettings(model, settings) {
+    for (const account of model.accounts.values()) {
+        const saved = settings?.accounts[account.id];
+        account.name = saved?.name ?? account.original;
+        account.group = saved?.group;
+    }
+    for (const row of model.register.values()) {
         row.search = normalize([row.title, row.payee, row.note, row.fi_note, row.security,
             row.ticker, row.check_number, row.reference, row.account?.name,
             ...row.entries.flatMap(e => [e.category, e.note])].join(' '));
     }
-    return model;
 }

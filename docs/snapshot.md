@@ -72,6 +72,9 @@ supports inverse and same-day cross rates. Conflicting quotes at equal
 priority block conversion. Integer ratios stay exact through summation
 and conversion. Round half to even once at the currency's display scale.
 The currency preference and folded groups use tab storage when available.
+The account settings dialog updates display names and groups by stable ID.
+The browser refreshes the search index and register sort keys after Save
+without refetching the ledger. Restoring defaults removes the overrides.
 
 `search.mjs` compiles field prefixes, quoted phrases and comparisons
 once per query. The account and date range filters also apply. Category

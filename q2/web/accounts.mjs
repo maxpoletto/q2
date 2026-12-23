@@ -21,7 +21,7 @@ function remember(key, value) {
     catch { /* Preferences are optional when storage is disabled. */ }
 }
 
-function groupName(account) {
+function defaultGroup(account) {
     if (/^(RETIREMENT|DEFERREDCOMPRETIREMENT)/.test(account.type)) return 'Retirement accounts';
     return types[account.type] || account.type || 'Other';
 }
@@ -68,7 +68,75 @@ function breakdown(result, target, day) {
     }
 }
 
-export function accountList(model, data, filters, refresh) {
+export function readOnlyMessage(data) {
+    return data.settings?.version === 1
+        ? 'To edit a copy, run q2 upgrade original.q2 working.q2 and open working.q2.'
+        : 'To edit a copy, run q2 import source.quickenbackup working.q2 with your source file and open working.q2.';
+}
+
+function accountEditor(model, data, filters, edit) {
+    const dialog = $('account-editor');
+    const name = $('account-name');
+    const group = $('account-group');
+    const custom = $('new-group');
+    const message = $('account-message');
+    const form = dialog.querySelector('form');
+    const editable = data.settings?.version === 2;
+    const close = dialog.querySelector('.panel-header button');
+    close.onclick = $('cancel-account').onclick = () => dialog.close();
+    name.disabled = group.disabled = $('save-account').hidden = $('defaults').hidden = !editable;
+    group.onchange = () => {
+        custom.required = group.selectedIndex === group.length - 1;
+        custom.parentElement.hidden = !custom.required;
+    };
+    let groups, account;
+    function fill(label, value) {
+        name.value = label || '';
+        group.value = value;
+        custom.value = '';
+        message.textContent = editable ? '' : readOnlyMessage(data);
+        group.onchange();
+    }
+    $('account-settings').onclick = () => {
+        account = model.accounts.get(filters.account);
+        groups = new Set([...Object.values(types),'Retirement accounts',...(data.settings?.groups || [])]);
+        for (const a of model.accounts.values()) groups.add(defaultGroup(a));
+        group.replaceChildren(...[...groups].sort().map(g => new Option(g,g)),new Option('New group…',''));
+        fill(account.name,account.group || defaultGroup(account));
+        $('account-info').textContent = [account.original,account.type,account.currency,'#' + account.id]
+            .filter(Boolean).join(' · ');
+        dialog.showModal();
+    };
+    $('defaults').onclick = () => fill(account.original,defaultGroup(account));
+    dialog.oncancel = e => { if ($('save-account').disabled) e.preventDefault(); };
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (!editable || $('save-account').disabled) return;
+        const label = name.value.trim();
+        const value = group.value || custom.value.trim();
+        if (!label || !value) {
+            message.textContent = 'Enter a name and group.';
+            return;
+        }
+        if (!group.value && [...groups].some(g => g.toLowerCase() === value.toLowerCase())) {
+            message.textContent = 'This group already exists. Select it from the list.';
+            return;
+        }
+        for (const field of form.elements) field.disabled = true;
+        try {
+            await edit('account',{account:account.id,name:label === account.original ? null : label,
+                group:value === defaultGroup(account) ? null : value});
+            dialog.close();
+        } catch (error) {
+            message.textContent = error.message;
+        } finally {
+            for (const field of form.elements) field.disabled = false;
+        }
+    };
+}
+
+export function accountList(model, data, filters, refresh, edit) {
+    accountEditor(model,data,filters,edit);
     const today = new Date();
     const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
         .map(n => String(n).padStart(2, '0')).join('-');
@@ -105,6 +173,7 @@ export function accountList(model, data, filters, refresh) {
     $('hide').onclick = () => toggle(false);
     function choose(account, update = true) {
         filters.account = account?.id;
+        $('account-settings').hidden = !account;
         $('title').textContent = account?.name || 'Register';
         $('all').setAttribute('aria-pressed', String(!account));
         for (const button of $('groups').querySelectorAll('button[data-id]')) {
@@ -146,7 +215,7 @@ export function accountList(model, data, filters, refresh) {
         $('include-all').disabled = filters.closed && filters.inactive;
         accounts.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
         for (const account of accounts) {
-            const name = groupName(account);
+            const name = account.group || defaultGroup(account);
             if (!groups.has(name)) groups.set(name, []);
             groups.get(name).push(account);
         }

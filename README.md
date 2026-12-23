@@ -1,7 +1,7 @@
 # Q2
 
 Browse a native Q2 file, a Quicken for Mac backup or a reader SQLite export
-in a local, read-only register. Use Python 3.11+ with SQLite 3.37+ and
+in a local register. Use Python 3.11+ with SQLite 3.37+ and
 serialization support, and a modern browser. There are no third-party
 runtime packages.
 The reader has been tested with Quicken for Mac 9.2.2.
@@ -64,8 +64,8 @@ python3 -m q2 data/main.q2
 
 The import prints a count of source records and findings to review. It
 preserves the recorded history, including discrepancies. Open **Migration
-checks** and **Reconciliation** before relying on balances. The browser
-is read-only, including for new files.
+checks** and **Reconciliation** before relying on balances. Quicken backups
+and reader exports remain read-only.
 
 To start empty, run `q2 create data/blank.q2`. An existing reader export
 can also be imported with `q2 import data/register.sqlite data/from-reader.q2`.
@@ -112,6 +112,12 @@ outside Q2's scope, so retain it too.
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
   The totals include debt and cash only. They exclude securities.
+- In a version 2 Q2 file, select an account and use the cog beside its
+  title. Rename it or choose a different group, including **New group…**.
+  Save applies to this file and its future backups. Empty groups disappear
+  from the sidebar but remain available in the picker. **Use defaults**
+  followed by **Save** restores the original name and group. Group changes
+  leave the account type and transaction categories intact.
 - Press `/` to search payees, memos, categories, securities or references.
   Date filters include both endpoints and use the entered date. Click
   column headings to sort. Amount sorting compares the displayed currencies'

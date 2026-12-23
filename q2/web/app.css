@@ -78,6 +78,12 @@ button { font-weight: 550; }
 #main { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 28px clamp(20px, 3vw, 56px) 0; }
 header { display: flex; align-items: center; gap: 18px; }
 .heading { min-width: 0; margin-right: auto; }
+.account-title { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.form-actions { display: flex; gap: 10px; align-items: center; }
+.form-actions .link { margin-right: auto; width: auto; }
+.primary { border-radius: 8px; padding: 10px 16px; background: var(--primary); color: white; }
+.settings [role=status] { font-size: 13px; color: #935300; }
+.settings [role=status]:empty { display: none; }
 h1 { font-size: 28px; font-weight: 650; letter-spacing: -.8px; }
 #summary { font-size: 13px; margin-top: 2px; }
 .readonly, .outline, .search, .dates, .dates label { display: flex; align-items: center; gap: 8px; }

@@ -1,5 +1,5 @@
 import { reconciliation } from './reconciliation.mjs';
-import { buildModel, amountText, matches } from './model.mjs';
+import { buildModel, applySettings, amountText, matches } from './model.mjs';
 import { compileQuery } from './search.mjs';
 import { accountList } from './accounts.mjs';
 import { navigation } from './navigation.mjs';
@@ -29,10 +29,21 @@ async function fetchSnapshot() {
         // A private launch link still works when the browser blocks storage.
     }
     if (!response.ok) throw new Error('Snapshot unavailable');
-    return response.json();
+    async function save(action, fields, revision) {
+        const result = await fetch('/settings', {
+            method:'POST', redirect:'error', cache:'no-store',
+            headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
+            body:JSON.stringify({action, revision, ...fields}),
+        });
+        if (result.status === 409) throw new Error('Another window saved changes. Reload before editing.');
+        if (result.status === 400) throw new Error('Check the selected records and values.');
+        if (!result.ok) throw new Error('Could not save. Check the file and restart Q2.');
+        return result.json();
+    }
+    return {data:await response.json(),save};
 }
 
-function register(model, data) {
+function register(model, data, save) {
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
         row.account?.name || 'Unknown account', row.rank,
@@ -119,14 +130,28 @@ function register(model, data) {
         clearSearch();
         $('query').focus();
     };
-    const sidebar = accountList(model, data, filters, refresh);
+    async function edit(action, fields) {
+        data.settings = await save(action,fields,data.settings?.revision ?? 0);
+        if (action === 'account') {
+            const scroll = table.wrapper.scrollTop;
+            applySettings(model,data.settings);
+            for (const row of rows) row[4] = model.register.get(row[0]).account?.name || 'Unknown account';
+            table.setData(rows);
+            sidebar.render();
+            sidebar.reveal();
+            table.wrapper.scrollTop = scroll;
+            table.draw();
+        }
+    }
+    document.querySelector('.readonly').hidden = data.settings?.version === 2;
+    const sidebar = accountList(model, data, filters, refresh, edit);
     const show = navigation(table, model, {sidebar, clearSearch});
     reconciliation(data, model, show);
 }
 
 try {
-    const data = await fetchSnapshot();
-    if (data) register(buildModel(data), data);
+    const {data,save} = await fetchSnapshot();
+    if (data) register(buildModel(data), data, save);
     else {
         $('welcome').hidden = false;
         for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show']) $(id).hidden = true;

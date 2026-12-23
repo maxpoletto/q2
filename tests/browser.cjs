@@ -8,6 +8,7 @@ async function serve(mode) {
     const child = spawn('python3', ['-u', '-c', `
 from test_quicken import sample
 from test_evidence import EVIDENCE
+from test_edits import DESTINATION
 from q2.quicken import open_backup
 from q2.snapshot import snapshot, load
 from q2 import native
@@ -39,13 +40,17 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank'):
+if sys.argv[1] in ('native', 'blank', 'edits'):
+    import signal
+    signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
         path = Path(folder) / 'register.q2'
         if sys.argv[1] == 'blank':
             native.create(path)
         else:
             src = Path(folder) / 'sample.quickenbackup'
+            if sys.argv[1] == 'edits':
+                changes += DESTINATION
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
             native.import_file(src, path)
             src.unlink()
@@ -56,6 +61,9 @@ if sys.argv[1] in ('native', 'blank'):
             data = load(path, refs)
         else:
             data = load(path)
+        with RegisterServer(data,path) as httpd:
+            print(httpd.url)
+            httpd.serve_forever()
 else:
     obs = []
     with open_backup(sample(changes + EVIDENCE), observations=obs) as db:
@@ -143,7 +151,29 @@ async function run(browser, mode) {
         const key = value => page.keyboard.press(value);
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
-        if (mode === 'navigation') {
+        if (mode === 'edits') {
+            await page.locator('#groups [data-id="1"]').click();
+            await button('Account settings').click();
+            await page.locator('#account-name').fill('Main <b>account</b>');
+            await page.locator('#account-group').selectOption({label:'New group…'});
+            await page.locator('#new-group').fill('Household');
+            await button('Save').click();
+            await page.locator('#title').getByText('Main <b>account</b>').waitFor();
+            assert.equal(await page.locator('#title b').count(),0);
+            await page.locator('.disclosure').filter({hasText:'Household'}).waitFor();
+            assert.equal(await page.locator('.disclosure').filter({hasText:'Checking'}).count(),0);
+            await search.fill('ac:main');
+            assert.equal(await rows.count(),3);
+            await search.clear();
+            await button('Account settings').click();
+            await button('Use defaults').click();
+            await button('Cancel').click();
+            assert.match(await page.locator('#title').innerText(),/Main/);
+            await button('Account settings').click();
+            await button('Use defaults').click();
+            await button('Save').click();
+            await page.locator('#title').getByText('Compte été').waitFor();
+        } else if (mode === 'navigation') {
             const group = page.locator('button[aria-expanded]').filter({hasText:'Retirement accounts'});
             await group.click();
             assert.equal(await group.getAttribute('aria-expanded'), 'false');
@@ -521,7 +551,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['navigation', 'keyboard', 'native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
+        for (const mode of ['edits','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }
