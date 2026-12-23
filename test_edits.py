@@ -97,3 +97,18 @@ class EditTests(unittest.TestCase):
             db.commit()
             with self.assertRaises(BackupError):
                 load(self.path)
+
+    def test_reject_damaged_pairs_outside_register_or_with_incompatible_values(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            for a,b in [(1,2),(5,11),(5,9),(6,9)]:
+                db.execute('DELETE FROM manual_transfers')
+                db.execute('INSERT INTO manual_transfers VALUES(?,?)',(a,b))
+                if a == 5 and b == 9:
+                    db.execute("UPDATE transactions SET kind='other' WHERE id=8")
+                else:
+                    db.execute("UPDATE transactions SET kind='cash' WHERE id=8")
+                if b == 11:
+                    db.execute('UPDATE entries SET amount=-1 WHERE id=11')
+                db.commit()
+                with self.subTest(pair=(a,b)), self.assertRaises(BackupError):
+                    load(self.path)

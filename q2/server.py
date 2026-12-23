@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != '/settings':
             return self.unsupported()
-        if (self.headers.get_all('Host') != [self.server.host] or
+        if (not self.server.has_register or self.headers.get_all('Host') != [self.server.host] or
                 self.headers.get_all('Origin') != [self.server.origin] or not self.authenticated()):
             return self.send_error(403)
         if self.headers.get_all('Content-Type') != ['application/json']:
@@ -131,6 +131,7 @@ def compressed(data):
 
 class RegisterServer(ThreadingHTTPServer):
     def __init__(self, data, path=None):
+        self.has_register = data is not None
         self.snapshot = compressed(data)
         self.lock = Lock()
         settings = (data or {}).get('settings',{})

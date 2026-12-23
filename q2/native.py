@@ -63,6 +63,19 @@ def settings(db):
     return result
 
 
+def compatible_pair(db, pair):
+    rows = db.execute("""
+        SELECT t.account_id, a.currency, e.amount
+        FROM main.entries e JOIN main.transactions t ON t.id=e.transaction_id
+        JOIN main.accounts a ON a.id=t.account_id
+        WHERE e.id IN (?,?) AND t.kind IN ('cash','investment') AND e.amount IS NOT NULL
+    """, pair).fetchall()
+    if len(rows) != 2:
+        return False
+    (first, left, x), (second, right, y) = rows
+    return first != second and x*y < 0 and (left != right or x == -y)
+
+
 def validate(db):
     from .migrate import check_links
     version = check_schema(db)
@@ -85,6 +98,10 @@ def validate(db):
         ) GROUP BY entry_id HAVING count(*) > 1
     """).fetchone():
         raise BackupError('Transfer leg used more than once')
+    if version == 2:
+        for pair in db.execute('SELECT entry_id,other_entry_id FROM manual_transfers'):
+            if not compatible_pair(db,pair):
+                raise BackupError('Incompatible manual transfer')
 
 
 def _sidecars(path):

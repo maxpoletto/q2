@@ -52,18 +52,13 @@ def transfer(db, action, values):
         if not result.rowcount:
             raise ValueError('Only a manual link can be removed')
         return
-    rows = db.execute("""
-        SELECT t.account_id, a.currency, e.amount
-        FROM entries e JOIN transactions t ON t.id=e.transaction_id
-        JOIN accounts a ON a.id=t.account_id
-        WHERE e.id IN (?,?) AND t.kind IN ('cash','investment') AND e.amount IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM transfers WHERE entry_id=e.id OR other_entry_id=e.id)
-          AND NOT EXISTS (SELECT 1 FROM manual_transfers WHERE entry_id=e.id OR other_entry_id=e.id)
-    """, pair).fetchall()
-    if len(rows) != 2:
+    if db.execute("""
+        SELECT 1 FROM transfers WHERE entry_id IN (?,?) OR other_entry_id IN (?,?)
+        UNION ALL
+        SELECT 1 FROM manual_transfers WHERE entry_id IN (?,?) OR other_entry_id IN (?,?)
+    """, pair * 4).fetchone():
         raise ValueError('Both entries must be available')
-    (first, left, x), (second, right, y) = rows
-    if first == second or x*y >= 0 or (left == right and x != -y):
+    if not native.compatible_pair(db,pair):
         raise ValueError('Incompatible transfer legs')
     db.execute('INSERT INTO manual_transfers VALUES(?,?)', pair)
 

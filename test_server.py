@@ -94,6 +94,14 @@ class LocalServerTests(unittest.TestCase):
         data = json.loads(gzip.decompress(self.request(**self.auth)[1]))
         self.assertEqual(data['settings']['rates'],[['2025-02-21','EUR','USD','1.04','ECB']])
 
+    def test_empty_launch_rejects_refresh_without_network_request(self):
+        self.start(server.RegisterServer(None))
+        with patch('q2.rates.fetch') as fetch:
+            response,_ = self.request('/settings','POST','{"action":"rates","revision":0}',
+                                      Origin=self.origin,**self.auth,**{'Content-Type':'application/json'})
+            self.assertEqual(response.status,403)
+            fetch.assert_not_called()
+
     def test_edit_conflict_refreshes_snapshot_and_replaced_file_is_rejected(self):
         from q2 import native, edits
         with TemporaryDirectory() as folder:

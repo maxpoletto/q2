@@ -77,3 +77,5 @@ with opposing signs. Same-currency entries must cancel exactly. Imported
 references remain intact and only manual links may be undone. The
 `settings` section of the native snapshot carries the overrides separately
 from the imported rows so they can be reset without reconstructing history.
+Validation checks manual pairs on open using the same account, sign,
+currency and register membership rules as an edit.
