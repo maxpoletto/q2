@@ -111,7 +111,8 @@ outside Q2's scope, so retain it too.
   against a statement before using these estimates.
 - **Market data** charts a single share or fund unit, including securities
   you no longer own. Check the name and currency for shared tickers.
-  Identical labels include the Q2 security ID to distinguish the listings.
+  Identical labels include the price coverage dates, then the Q2 security
+  ID if the dates also match.
   Choose **Exchange rate** to chart a pair or invert it. Dates filter the
   series independently of the register. Expand **observations** to read
   exact closes, displayed exchange rates, dates and sources.

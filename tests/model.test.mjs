@@ -17,6 +17,16 @@ test('hide Quicken GUID placeholders and retain distinct listings', () => {
     assert.equal(fund.ticker,guid);
 });
 
+test('prefer price dates when several local funds share a display name', () => {
+    const fund = {name:'Education fund',currency:'USD'};
+    const older = {...fund,oldest:'2021-12-10',newest:'2022-03-15'};
+    const labels = catalogLabels({1:older,2:{...fund,oldest:'2022-03-15',newest:'2022-05-09'},
+        3:{name:'Energy fund',ticker:'Energy fund',currency:'USD'}});
+    assert.equal(labels[1],'Education fund · USD · 2021-12-10 – 2022-03-15');
+    assert.equal(labels[2],'Education fund · USD · 2022-03-15 – 2022-05-09');
+    assert.equal(labels[3],'Energy fund · USD');
+});
+
 test('decimal ordering preserves sub-cent values, sign and unsafe integers', () => {
     const amounts = ['0.0012', '-0.0000000000000000005', '9007199254740993',
         '9007199254740992', '-1.050', '0', '0.00120', null];

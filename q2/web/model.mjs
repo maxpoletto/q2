@@ -15,12 +15,21 @@ export function catalogLabels(securities) {
     const counts = new Map();
     for (const [id,s] of Object.entries(securities)) {
         const {name,ticker} = securityParts(s);
-        const label = [ticker,name || (!ticker && 'Unnamed security'),s.currency].filter(Boolean).join(' · ');
+        const label = [ticker!==name && ticker,name || (!ticker && 'Unnamed security'),s.currency]
+            .filter(Boolean).join(' · ');
         labels[id] = label;
         counts.set(label,(counts.get(label) || 0)+1);
     }
+    const duplicates = new Map();
+    for (const [id,label] of Object.entries(labels)) {
+        const {oldest,newest} = securities[id];
+        if (counts.get(label)>1 && oldest) {
+            labels[id] += ' · '+oldest+(newest!==oldest ? ' – '+newest : '');
+        }
+        duplicates.set(labels[id],(duplicates.get(labels[id]) || 0)+1);
+    }
     for (const id of Object.keys(labels)) {
-        if (counts.get(labels[id])>1) labels[id] += ' · #'+id;
+        if (duplicates.get(labels[id])>1) labels[id] += ' · #'+id;
     }
     return labels;
 }
