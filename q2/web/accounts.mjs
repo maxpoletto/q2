@@ -142,21 +142,16 @@ export function accountList(model, data, filters, refresh, edit) {
         .map(n => String(n).padStart(2, '0')).join('-');
     const balances = cashAt(data, day);
     const reporting = $('reporting');
+    const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
+    for (const code of [...currencies].sort()) reporting.add(new Option(code,code));
+    const preferred = preference('q2.currency', '');
+    reporting.value = currencies.has(preferred) ? preferred : '';
     let rates;
     function updateRates() {
         const rows = data.quotes.rows.concat(data.settings?.rates || []);
         rates = ratesAt(rows,day);
-        const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
-        for (const [,from,to] of rows) {
-            if (from && to) { currencies.add(from); currencies.add(to); }
-        }
-        const selected = reporting.value;
-        reporting.length = 1;
-        for (const code of [...currencies].sort()) reporting.add(new Option(code,code));
-        reporting.value = selected;
     }
     updateRates();
-    reporting.value = preference('q2.currency', '');
     const sum = accounts => totals(accounts,balances,reporting.value,rates);
     $('refresh-rates').onclick = async () => {
         const status = $('rate-status');

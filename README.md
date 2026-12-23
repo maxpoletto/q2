@@ -109,7 +109,8 @@ outside Q2's scope, so retain it too.
   to fold or expand it. The tab remembers folds through a refresh.
 - Group headings and **All accounts** total the included accounts, even
   when folded. Use the sidebar cog to include all accounts, show totals
-  by currency or convert them to one currency. The breakdown lists the
+  by currency or convert them to any currency used by an account in this
+  file, including closed and inactive accounts. The breakdown lists the
   exchange rates and dates. **Incomplete** means balances are missing or
   amounts remain in their original currency because conversion failed.
   The totals include debt and cash only. They exclude securities.

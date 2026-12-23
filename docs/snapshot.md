@@ -72,6 +72,9 @@ supports inverse and same-day cross rates. Conflicting quotes at equal
 priority block conversion. Integer ratios stay exact through summation
 and conversion. Round half to even once at the currency's display scale.
 The currency preference and folded groups use tab storage when available.
+The totals picker uses account currencies across the file. Other currencies
+in the quote history remain available as intermediates for cross rates.
+An unavailable saved currency defaults to **By currency**.
 The account settings dialog updates display names and groups by stable ID.
 The browser refreshes the search index and register sort keys after Save
 without refetching the ledger. Restoring defaults removes the overrides.

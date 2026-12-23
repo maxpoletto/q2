@@ -18,7 +18,7 @@ from pathlib import Path
 from q2.server import RegisterServer
 import sys
 def fixture_rates():
-    return [('2025-02-21','USD',110,2),('2025-02-21','CHF',93,2)]
+    return [('2025-02-21','USD',110,2),('2025-02-21','CHF',93,2),('2025-02-21','JPY',157,0)]
 rates.fetch = fixture_rates
 changes = """
     UPDATE ZACCOUNT SET ZTYPENAME='CHECKING', ZACTIVE=1;
@@ -28,6 +28,7 @@ changes = """
     UPDATE ZTRANSACTION SET ZNOTE='Station ticket' WHERE Z_PK=100;
     INSERT INTO ZACCOUNT (Z_PK,ZNAME,ZCURRENCY,ZACTIVE,ZCLOSED) VALUES(4,'Dormant','GBP',0,0);
     INSERT INTO ZFOREXQUOTE VALUES(1,'EUR','USD',0,1.25,0,0);
+    INSERT INTO ZFOREXQUOTE VALUES(2,'NZD','USD',0,0.65,0,0);
 """
 if sys.argv[1] == 'navigation':
     changes += """
@@ -158,6 +159,9 @@ async function run(browser, mode) {
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
         if (mode === 'edits') {
+            const choices = () => page.locator('#reporting option').allTextContents();
+            const accountCurrencies = ['By currency','EUR','GBP','USD'];
+            assert.deepEqual(await choices(),accountCurrencies);
             await page.locator('#groups [data-id="1"]').click();
             await button('Account settings').click();
             await page.locator('#account-name').fill('Main <b>account</b>');
@@ -187,6 +191,7 @@ async function run(browser, mode) {
             await page.locator('#reporting').selectOption('USD');
             await button('Refresh ECB rates').click();
             await page.getByText(/ECB · 2025-02-21/).waitFor();
+            assert.deepEqual(await choices(),accountCurrencies);
             await key('Escape');
             assert.match(await page.locator('#grand').innerText(),/2025-02-21/);
             await page.locator('tbody button[data-id="4"]').click();
@@ -215,8 +220,12 @@ async function run(browser, mode) {
             await button('Link transfer').click();
             await button('Go to transfer').click();
             assert.equal(await focusedId(),'9');
+            await page.evaluate(() => sessionStorage.setItem('q2.currency', JSON.stringify('JPY')));
             await page.reload();
             await page.locator('tbody button[data-id="9"]').click();
+            assert.deepEqual(await choices(),accountCurrencies);
+            assert.equal(await page.locator('#reporting').inputValue(),'');
+            assert.match(await page.locator('#grand').innerText(),/EUR/);
             assert.match(await page.locator('#grand').innerText(),/USD/);
             await button('Unlink transfer').waitFor();
             await button('Go to transfer').click();
