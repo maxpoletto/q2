@@ -101,7 +101,7 @@ outside Q2's scope, so retain it too.
 
 - Choose an account or **All accounts**. Closed accounts and other inactive
   accounts start hidden. Use the two checkboxes to include them. The sidebar
-  shows cash balances through the local date when you opened the register.
+  shows cash balances through the current local date.
   Filters leave them unchanged. A dash indicates an unknown balance.
   To add securities, open the sidebar cog and change **Cash only** to
   **Account value**. Click a value or select an account and click

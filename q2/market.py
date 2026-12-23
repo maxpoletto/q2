@@ -106,6 +106,11 @@ class Market:
             self.securities[str(key)] = dict(name=name, ticker=ticker, currency=code,
                 unsupported=decimal_value(multiple or 0) not in (0,1) or bool(strike or maturity))
         symbols = Counter(s['ticker'] for s in self.securities.values())
+        for key,isin in db.execute("""
+                SELECT security_id,min(identifier) FROM security_ids WHERE upper(type)='ISIN'
+                AND security_id IN (SELECT id FROM securities)
+                GROUP BY security_id HAVING count(DISTINCT identifier)=1"""):
+            self.securities[str(key)]['isin'] = isin
         for info in self.securities.values():
             info['ambiguous'] = bool(info['ticker'] and symbols[info['ticker']] > 1)
         close = 'unpack(close,close_scale)' if native else 'close'
@@ -170,8 +175,6 @@ class Market:
                         item = securities[str(key)]
                         item['oldest'] = min(item['oldest'] or '9999-12-31',history.iso(first))
                         item['newest'] = max(item['newest'] or '',history.iso(last))
-                for key,isin in self.db.execute("SELECT security_id,identifier FROM security_ids WHERE upper(type)='ISIN'"):
-                    securities[str(key)]['isin'] = isin
                 codes.add('EUR')
                 codes.update(r[0] for r in self.db.execute(
                     "SELECT currency FROM market_series WHERE provider='ECB'"))

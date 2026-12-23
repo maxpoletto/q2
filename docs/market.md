@@ -3,7 +3,8 @@
 The local query service holds the register's dated cash and position
 projections and a chronological index of imported positive closes. JSON
 serialization of the register excludes that index. A security ID identifies
-a series, even with a duplicate, missing or unused ticker. Price queries
+a series, even with a duplicate, missing or unused ticker. The catalog
+includes an imported ISIN when there is one unambiguous value. Price queries
 return one unit, regardless of ownership. FX quotes give target currency
 per unit of base, using direct, inverse or single-bridge rates on the same
 publication day. Direct pairs win. Equal-priority conflicts block the point.

@@ -29,6 +29,9 @@ class NativeHistoryTests(unittest.TestCase):
 
     def test_v2_upgrade_retains_settings_and_quotes(self):
         old = self.root/'old.q2'
+        self.source.write_bytes(sample(BASIC+FX+
+            "INSERT INTO ZSECURITYID (Z_PK,ZSECURITY,ZUNIQUEIDTYPE,ZUNIQUEID) VALUES(7,11,'ISIN','US0000000001');"
+        ).getvalue())
         with patch('q2.native.VERSION',2):
             native.import_file(self.source,old)
         state = load(old)['settings']
@@ -42,6 +45,7 @@ class NativeHistoryTests(unittest.TestCase):
         self.assertEqual(upgraded['settings']['accounts']['1']['name'],'New')
         self.assertEqual(upgraded['settings']['rates'][0][3],'2.3')
         self.assertEqual(old.read_bytes(),before)
+        self.assertEqual(load(old).market.query('catalog'),upgraded.market.query('catalog'))
 
     def test_manual_priority_undo_revision_and_backup(self):
         fields = dict(security='1',day='2001-01-01',price='0.000000000000000001')

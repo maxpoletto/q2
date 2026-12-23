@@ -61,7 +61,8 @@ windows stay mounted to preserve keyboard focus. A resize observer
 keeps the selected transaction visible as the window changes size.
 
 The sidebar and reconciliation use the same dated cash history. The sidebar
-uses the local calendar day at load time and displays each balance in its
+checks the local calendar day on load, when tab visibility changes and
+once a minute. It displays each balance in its
 account currency. Closed takes precedence when both status flags apply.
 Group and overall totals sum signed amounts by currency. The `quotes`
 rows give date, base, counter currency, rate and source. A positive manual

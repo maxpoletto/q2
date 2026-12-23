@@ -243,9 +243,22 @@ async function run(browser, mode) {
             await page.locator('#valuation').getByText(/257.234567890123456 USD/).waitFor();
             await page.locator('#value-date').fill('2001-01-01');
             await page.locator('#valuation').getByText(/−0.25 USD/).waitFor();
+            await button('Price history').click();
+            await page.locator('#manual summary').click();
+            await page.locator('#price-day').fill('2001-01-01');
+            await page.locator('#price').fill('250');
+            await button('Save price').click();
+            await page.locator('#quote-count').waitFor();
+            await page.waitForFunction(()=>document.querySelector('#quote-rows').textContent.includes('250'));
+            await key('Escape');
+            await page.locator('#valuation').getByText(/250 USD/).waitFor();
             await button('Review movements').click();
             assert.equal(await page.locator('#as-of').inputValue(),'2001-01-01');
             assert.ok(await page.locator('#results details[open] details[open]').count());
+            await key('Escape');
+            await page.clock.setFixedTime(new Date(2001,0,1,12,0,0));
+            await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+            await page.locator('#groups [data-id="3"] .balance').filter({hasText:/−4.39/}).waitFor();
         } else if (mode === 'cached') {
             await button('Market data').click();
             await page.locator('#history summary').click();

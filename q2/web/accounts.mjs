@@ -137,10 +137,13 @@ function accountEditor(model, data, filters, edit) {
 
 export function accountList(model, data, filters, refresh, edit, query) {
     accountEditor(model,data,filters,edit);
-    const today = new Date();
-    const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
-        .map(n => String(n).padStart(2, '0')).join('-');
-    const cash = cashAt(data, day);
+    function localDay() {
+        const today = new Date();
+        return [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+            .map(n => String(n).padStart(2, '0')).join('-');
+    }
+    let day = localDay();
+    let cash = cashAt(data, day);
     let balances = cash, request = 0;
     const mode = $('balance-mode');
     const info = $('balance-info');
@@ -166,8 +169,13 @@ export function accountList(model, data, filters, refresh, edit, query) {
         }
         remember('q2.balances',mode.value);
         const scroll = $('groups').scrollTop;
+        const focus = $('groups').contains(document.activeElement) ? document.activeElement.dataset : null;
         render(false);
         $('groups').scrollTop = scroll;
+        if (focus) {
+            const buttons = [...$('groups').querySelectorAll('button')];
+            buttons.find(b=>b.dataset.id===focus.id && b.dataset.group===focus.group)?.focus({preventScroll:true});
+        }
     }
     mode.onchange = updateValues;
     const reporting = $('reporting');
@@ -183,6 +191,16 @@ export function accountList(model, data, filters, refresh, edit, query) {
         rates = ratesAt(rows,day);
     }
     updateRates();
+    function rollover() {
+        const now = localDay();
+        if (day===now) return;
+        day = now;
+        cash = cashAt(data, day);
+        updateRates();
+        updateValues();
+    }
+    document.addEventListener('visibilitychange',rollover);
+    setInterval(rollover,60000);
     const sum = accounts => totals(accounts,balances,reporting.value,rates);
     $('refresh-rates').onclick = async () => {
         const status = $('rate-status');
@@ -316,7 +334,7 @@ export function accountList(model, data, filters, refresh, edit, query) {
                     balance.title = 'View balance';
                     balance.onclick = event => {
                         event.stopPropagation();
-                        $('view-balance').openAccount(account.id);
+                        inspect(account.id);
                     };
                 }
                 balance.append(amount, currency);
@@ -343,6 +361,8 @@ export function accountList(model, data, filters, refresh, edit, query) {
         choose(isVisible(selected, filters) ? selected : null, update);
     }
     $('all').onclick = () => select(null);
+    let inspect;
+    $('view-balance').onclick = () => inspect(filters.account);
     $('closed').onchange = $('inactive').onchange = render;
     render();
     if (preference('q2.balances','cash') === 'value') {
@@ -350,7 +370,9 @@ export function accountList(model, data, filters, refresh, edit, query) {
         updateValues();
     }
     return {
-        toggle, reveal, render, day,
+        toggle, reveal, render,
+        get day() { return day; },
+        onInspect(fn) { inspect = fn; },
         refreshRates(rows=history) {
             history = rows;
             updateRates();

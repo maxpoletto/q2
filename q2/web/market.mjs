@@ -148,13 +148,11 @@ function updates(query,sidebar,refresh,onStatus) {
 }
 
 function charts(query,edit,sidebar) {
-    const today = sidebar.day;
     const dialog = $('market'), kind = $('market-kind'), instrument = $('instrument');
     const base = $('fx-base'), target = $('fx-target');
     const from = $('market-from'), to = $('market-to');
     let chart, securities, current = 0, manual = new Map(), state, lastInstrument;
     const priceDay = $('price-day'), undo = $('undo-price');
-    priceDay.max = today;
     priceDay.onchange = () => {
         undo.hidden = !manual.has(priceDay.value);
         $('price').value = manual.get(priceDay.value) || '';
@@ -281,7 +279,7 @@ function charts(query,edit,sidebar) {
             $('quotes').open = false;
             if (!dialog.open) dialog.showModal();
             if (check) check();
-            priceDay.value = today;
+            priceDay.max = priceDay.value = sidebar.day;
             $('manual').open = $('watch').open = $('equity').open = false;
             reset();
         } catch {
@@ -380,12 +378,12 @@ export function marketView(model, query, sidebar, review, edit) {
     }
     dialog.querySelector('button').onclick = () => dialog.close();
     day.onchange = show;
-    $('view-balance').openAccount = id => {
+    $('market').addEventListener('close',()=>{ if (dialog.open) show(); });
+    sidebar.onInspect(id => {
         account = id;
         $('value-title').textContent = model.accounts.get(id).name || 'Balance';
         day.value = sidebar.day;
         dialog.showModal();
         show();
-    };
-    $('view-balance').onclick = () => $('view-balance').openAccount(sidebar.state().account);
+    });
 }
