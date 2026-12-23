@@ -1,5 +1,6 @@
 import { reconciliation } from './reconciliation.mjs';
-import { buildModel, applySettings, amountText, matches } from './model.mjs';
+import { buildModel, applyLinks, applySettings, amountText, matches } from './model.mjs';
+import { transferEditor } from './transfers.mjs';
 import { compileQuery } from './search.mjs';
 import { accountList } from './accounts.mjs';
 import { navigation } from './navigation.mjs';
@@ -132,6 +133,7 @@ function register(model, data, save) {
     };
     async function edit(action, fields) {
         data.settings = await save(action,fields,data.settings?.revision ?? 0);
+        if (action === 'link' || action === 'unlink') applyLinks(model,data);
         if (action === 'account') {
             const scroll = table.wrapper.scrollTop;
             applySettings(model,data.settings);
@@ -145,7 +147,8 @@ function register(model, data, save) {
     }
     document.querySelector('.readonly').hidden = data.settings?.version === 2;
     const sidebar = accountList(model, data, filters, refresh, edit);
-    const show = navigation(table, model, {sidebar, clearSearch});
+    const transfer = transferEditor(model,data,edit);
+    const show = navigation(table, model, {sidebar, clearSearch, transfer});
     reconciliation(data, model, show);
 }
 

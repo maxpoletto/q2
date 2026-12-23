@@ -52,7 +52,7 @@ function keyed({columns, rows}) {
 }
 
 export function buildModel(data) {
-    const model = {checks: data.checks};
+    const model = {checks: {...data.checks}};
     for (const name of ['accounts', 'register', 'entries', 'lots', 'changes']) {
         model[name] = keyed(data[name]);
     }
@@ -79,7 +79,34 @@ export function buildModel(data) {
             : row.entries[0]?.category?.replaceAll(':', ' › ') || 'Uncategorized';
     }
     applySettings(model, data.settings);
+    if (data.settings) applyLinks(model,data);
     return model;
+}
+
+export function applyLinks(model,data) {
+    // Restore the original reference before overlaying the current manual pairs.
+    for (const [entry,original] of model.overrides || []) {
+        Object.assign(entry,original);
+        delete entry.manual;
+    }
+    model.overrides = new Map();
+    function attach(key,other) {
+        const entry = model.entries.get(key);
+        const transaction = model.entries.get(other).transaction_id;
+        model.overrides.set(entry,{...entry});
+        entry.manual = other;
+        entry.transfer_status = 'paired';
+        entry.other_transaction_id = transaction;
+        entry.other_account_id = model.register.get(transaction).account_id;
+    }
+    for (const [a,b] of data.settings.links) {
+        attach(a,b);
+        attach(b,a);
+    }
+    model.checks.paired = data.checks.paired + data.settings.links.length;
+    for (const kind of ['account_only','unresolved']) {
+        model.checks[kind] = data.checks[kind].filter(([id]) => !model.entries.get(id)?.manual);
+    }
 }
 
 export function applySettings(model, settings) {

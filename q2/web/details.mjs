@@ -49,7 +49,7 @@ const integrity = {
     broken: 'Broken database reference',
 };
 
-export function inspector(model, highlight, restore, jump) {
+export function inspector(model, highlight, restore, jump, transfer) {
     const panel = document.getElementById('panel');
     const body = document.getElementById('details');
     const back = document.getElementById('back');
@@ -176,6 +176,12 @@ export function inspector(model, highlight, restore, jump) {
                 } else if (entry.transfer_category) {
                     group.append(element('small', 'Category only · No linked transaction'));
                 }
+                if (entry.manual || (entry.transfer_status !== 'paired' && /[1-9]/.test(entry.amount))) {
+                    group.append(button(entry.manual ? 'Unlink transfer' : 'Find transfer', () => {
+                        stack.at(-1).scroll = body.scrollTop;
+                        transfer(entry, () => { updateIssues(); render(); });
+                    }));
+                }
                 body.append(group);
             }
             if (row.changes.length) body.append(element('h3', 'Lot changes'));
@@ -218,7 +224,10 @@ export function inspector(model, highlight, restore, jump) {
         for (const [key, label] of Object.entries(labels)) {
             const items = checks[key];
             const line = items.length
-                ? button('', () => push(label, () => items.forEach(item => affected(key, item))))
+                ? button('', () => push(label, () => {
+                    if (!checks[key].length) body.append(element('p', 'No remaining items.'));
+                    checks[key].forEach(item => affected(key, item));
+                }))
                 : element('div');
             line.className = 'check';
             line.append(element('span', label), element('span', items.length || '✓',
@@ -226,8 +235,11 @@ export function inspector(model, highlight, restore, jump) {
             body.append(line);
         }
     }
-    const count = Object.keys({...review, ...integrity}).reduce((sum, key) => sum + checks[key].length, 0);
-    document.getElementById('issues').textContent = count || '';
+    function updateIssues() {
+        const count = Object.keys({...review, ...integrity}).reduce((sum, key) => sum + checks[key].length, 0);
+        document.getElementById('issues').textContent = count || '';
+    }
+    updateIssues();
     document.getElementById('checks').onclick = () => push('Migration checks', () => {
         body.append(element('p', 'All accounts are included, even when hidden from the register.'));
         fields(body, [

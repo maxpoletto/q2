@@ -99,6 +99,14 @@ Moving through accounts leaves the current selection in place until Enter.
 Account traversal skips folded groups. A transfer jump saves the register
 filters, scroll, sort, sidebar state and any open review. It reveals the
 other transaction by ID and provides a return action.
+
+The browser overlays saved manual pairs on the original entries in both
+directions. Migration checks count the effective pairs and omit resolved
+references. The finder compares individual entries, excluding previously
+paired legs. It ranks by calendar-day distance then by the exact amount
+gap. For FX it prefers a quote on or before the source date. If only a
+later quote is available the estimate says so. An estimate never changes
+either entry. Only a selected pair can be saved.
 The last focused transaction is reused only while its button remains in
 the rendered rows. Search, the help dialog and reconciliation have separate
 focus handling. The register ignores modified shortcuts and text composition.

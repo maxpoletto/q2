@@ -131,6 +131,15 @@ outside Q2's scope, so retain it too.
   Q2 reveals hidden accounts and clears conflicting filters as needed.
   **Back to source** restores the original view. An account name or a
   Transfer category alone does not identify the other transaction.
+- Use **Find transfer** on an unlinked entry to search the other account,
+  including closed accounts. Start within seven days, widen to 30 days or
+  choose all dates. Q2 looks for the exact opposite amount in the same
+  currency. For a different currency, it estimates the amount using the
+  dated rate shown. Widen the 5% tolerance or show all opposing amounts.
+  Without a usable rate Q2 shows all opposing amounts in the date range.
+  In a version 2 file, select the matching entry and confirm **Link transfer**.
+  **Unlink transfer** reverses a manual link. Both actions preserve the
+  original amounts, splits and Quicken references.
 - Scroll through all matching transactions with the wheel, trackpad or
   scrollbar. The column headings stay visible. Use ↑ / ↓ or `i` / `k` to
   move one row at a time. The row stays highlighted while you inspect it.

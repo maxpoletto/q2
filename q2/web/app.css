@@ -261,6 +261,17 @@ dd { text-align: right; white-space: pre-line; }
     width: 100%; min-width: 0; }
 .settings section > * { min-width: 0; }
 .settings .outline { justify-content: center; }
+#match-options { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.match-limits { display: flex; gap: 12px; }
+.match-limits > label { flex: 1; min-width: 0; }
+#match-info { color: var(--soft); font-size: 13px; }
+#candidates { max-height: 30dvh; overflow: auto; }
+#candidates:empty { display: none; }
+#candidates label { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--line); }
+#candidates label:has(:checked) { background: var(--mint); }
+#candidates input { width: auto; accent-color: var(--primary); }
+#candidates small { display: block; font-weight: 400; }
+.form-actions { justify-content: flex-end; }
 .settings :disabled { opacity: .6; }
 #breakdown { border-top: 1px solid var(--line); }
 #breakdown strong { display: block; margin-top: 16px; }

@@ -4,7 +4,7 @@ import { compileQuery } from './search.mjs';
 const $ = id => document.getElementById(id);
 const movement = new Map([['ArrowUp', -1], ['i', -1], ['ArrowDown', 1], ['k', 1]]);
 
-export function navigation(table, model, {sidebar, clearSearch}) {
+export function navigation(table, model, {sidebar, clearSearch, transfer}) {
     const body = $('register').querySelector('tbody');
     const panel = $('panel');
     const help = $('help');
@@ -82,7 +82,7 @@ export function navigation(table, model, {sidebar, clearSearch}) {
             else restore(source.id);
         };
     }
-    const details = inspector(model, highlight, restore, jump);
+    const details = inspector(model, highlight, restore, jump, transfer);
     function accounts() {
         if (getComputedStyle($('accounts')).display === 'none') sidebar.toggle(true);
         sidebar.reveal().focus();

@@ -70,6 +70,42 @@
       <div id="register" tabindex="-1" aria-keyshortcuts="t"></div>
     </main>
   </div>
+  <dialog id="transfer-editor" class="settings" aria-labelledby="transfer-title">
+    <form autocomplete="off">
+      <div class="panel-header">
+        <h2 id="transfer-title">Find transfer</h2>
+        <button type="button" aria-label="Close transfer search">×</button>
+      </div>
+      <section>
+        <strong id="transfer-origin"></strong>
+        <div id="match-options">
+          <label>Filter accounts <input type="search" id="target-name" placeholder="Account name"></label>
+          <label>Other account <select id="target-account"></select></label>
+          <div class="match-limits">
+            <label>Date range
+              <select id="window">
+                <option value="7">Within 7 days</option><option value="30">Within 30 days</option>
+                <option value="all">All dates</option>
+              </select>
+            </label>
+            <label>FX tolerance
+              <select id="tolerance">
+                <option value="5">Within 5%</option><option value="15">Within 15%</option>
+                <option value="all">Any amount</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <p id="match-info"></p>
+        <div id="candidates" role="radiogroup" aria-label="Possible matches"></div>
+        <p id="transfer-message" role="status"></p>
+        <div class="form-actions">
+          <button type="button" class="outline" id="cancel-transfer">Cancel</button>
+          <button class="primary" id="confirm-transfer">Link transfer</button>
+        </div>
+      </section>
+    </form>
+  </dialog>
   <dialog id="account-editor" class="settings" aria-labelledby="account-editor-title">
     <form autocomplete="off">
       <div class="panel-header">

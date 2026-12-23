@@ -173,6 +173,33 @@ async function run(browser, mode) {
             await button('Use defaults').click();
             await button('Save').click();
             await page.locator('#title').getByText('Compte été').waitFor();
+            await page.locator('tbody button[data-id="4"]').click();
+            const split = page.locator('#details section').filter({hasText:'No linked transaction'});
+            await split.getByText('Find transfer').click();
+            assert.equal(await page.locator('#target-account').inputValue(),'2');
+            assert.equal(await page.locator('#candidates input').count(),2);
+            assert.ok(await button('Link transfer').isDisabled());
+            await page.locator('#candidates input').first().check();
+            await button('Link transfer').click();
+            await button('View transfer').click();
+            await page.locator('#details').getByText('Savings',{exact:true}).first().waitFor();
+            await button('Back').click();
+            await button('Unlink transfer').click();
+            await button('Confirm unlink').click();
+            await split.waitFor();
+            await page.locator('#details section').filter({hasText:'Unresolved'}).getByText('Find transfer').click();
+            await page.locator('#target-name').fill('Invest');
+            assert.equal(await page.locator('#target-account').inputValue(),'3');
+            await page.locator('#tolerance').selectOption('all');
+            await page.locator('#candidates input').first().check();
+            await button('Link transfer').click();
+            await button('Go to transfer').click();
+            assert.equal(await focusedId(),'9');
+            await page.reload();
+            await page.locator('tbody button[data-id="9"]').click();
+            await button('Unlink transfer').waitFor();
+            await button('Go to transfer').click();
+            assert.equal(await focusedId(),'4');
         } else if (mode === 'navigation') {
             const group = page.locator('button[aria-expanded]').filter({hasText:'Retirement accounts'});
             await group.click();
@@ -536,7 +563,7 @@ async function run(browser, mode) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
         }
         assert.deepEqual(errors, []);
-        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, 1);
+        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, mode === 'edits' ? 2 : 1);
         assert(requests.every(x => x.startsWith(new URL(url).origin + '/')));
         console.log('Passed', mode);
     } finally {
