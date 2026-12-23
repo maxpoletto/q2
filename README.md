@@ -91,6 +91,10 @@ outside Q2's scope, so retain it too.
   shows cash balances through the local date when you opened the register.
   Filters leave them unchanged. A dash indicates an unknown balance.
   Investment balances exclude the market value of securities.
+- Click a group heading to fold or expand it. IRA, Roth IRA, 401(k) and
+  403(b) accounts start under **Retirement accounts**. Pressing `a`
+  reopens the selected account's group. Use Left/Right on a group heading
+  to fold or expand it. The tab remembers folds through a refresh.
 - Press `/` to search payees, memos, categories, securities or references.
   Date filters include both endpoints and use the entered date. Click
   column headings to sort. Amount sorting compares the displayed currencies'
@@ -100,6 +104,10 @@ outside Q2's scope, so retain it too.
   appear alphabetically by category path or transfer account name.
   **View transfer** opens the other side even in a hidden account. **Back**
   returns within the detail panel. Escape goes back one level.
+- **Go to transfer** selects the other account and focuses its transaction.
+  Q2 reveals hidden accounts and clears conflicting filters as needed.
+  **Back to source** restores the original view. An account name or a
+  Transfer category alone does not identify the other transaction.
 - Scroll through all matching transactions with the wheel, trackpad or
   scrollbar. The column headings stay visible. Use ↑ / ↓ or `i` / `k` to
   move one row at a time. The row stays highlighted while you inspect it.

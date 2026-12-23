@@ -23,6 +23,13 @@ changes = """
     UPDATE ZTRANSACTION SET ZNOTE='Station ticket' WHERE Z_PK=100;
     INSERT INTO ZACCOUNT (Z_PK,ZNAME,ZCURRENCY,ZACTIVE,ZCLOSED) VALUES(4,'Dormant','GBP',0,0);
 """
+if sys.argv[1] == 'navigation':
+    changes += """
+    UPDATE ZACCOUNT SET ZTYPENAME='RETIREMENTROTHIRA' WHERE Z_PK=3;
+    UPDATE ZACCOUNT SET ZTYPENAME='RETIREMENTIRA' WHERE Z_PK=2;
+    UPDATE ZTAG SET ZINTERNALNAME='Transfer' WHERE Z_PK=5;
+    UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=102;
+    """
 if sys.argv[1] == 'large':
     changes += """
     WITH RECURSIVE seq(n) AS (VALUES(1000) UNION ALL SELECT n+1 FROM seq WHERE n<40999)
@@ -135,7 +142,50 @@ async function run(browser, mode) {
         const key = value => page.keyboard.press(value);
         const currentId = () => page.locator('#register tr[aria-current=true] button').getAttribute('data-id');
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
-        if (mode === 'blank') {
+        if (mode === 'navigation') {
+            const group = page.locator('button[aria-expanded]').filter({hasText:'Retirement accounts'});
+            await group.click();
+            assert.equal(await group.getAttribute('aria-expanded'), 'false');
+            await key('a');
+            await key('k');
+            assert.equal(await focusedId(), '1');
+            await key('k');
+            assert.equal(await focusedId(), '1');
+            await key('Enter');
+            await page.locator('tbody button[data-id="100"]').click();
+            assert.equal(await page.getByText(/Category only/).count(), 2);
+            await key('Escape');
+            await page.locator('tbody button[data-id="103"]').click();
+            await page.getByText(/No linked transaction/).waitFor();
+            await page.getByText(/Unresolved/).waitFor();
+            await key('Escape');
+            await search.fill('ac:compte');
+            await page.locator('#to').fill('2001-01-01');
+            await page.locator('tbody button[data-id="101"]').click();
+            await button('Go to transfer').click();
+            assert.equal(await focusedId(), '102');
+            assert.equal(await page.locator('#title').innerText(), 'Savings');
+            assert.equal(await search.inputValue(), '');
+            assert.equal(await group.getAttribute('aria-expanded'), 'true');
+            assert.ok(await page.locator('#closed').isChecked());
+            await key('Enter');
+            assert.equal(await currentId(), '102');
+            await key('Escape');
+            await page.locator('th[data-column="amount"]').click();
+            await button('Back to source').click();
+            assert.equal(await focusedId(), '101');
+            assert.equal(await group.getAttribute('aria-expanded'), 'false');
+            assert.equal(await page.locator('#to').inputValue(), '2001-01-01');
+            assert.equal(await search.inputValue(), 'ac:compte');
+            assert.equal(await page.locator('#closed').isChecked(), false);
+            assert.equal(await page.locator('th[data-column=date]').getAttribute('aria-sort'), 'descending');
+            await group.focus();
+            await key('ArrowRight');
+            await page.locator('#groups [data-id="3"]').click();
+            await group.click();
+            await key('a');
+            assert.equal(await focusedId(), '3');
+        } else if (mode === 'blank') {
             await page.getByText('No matching transactions').waitFor();
             await key('t');
             await key('k');
@@ -458,7 +508,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['keyboard', 'native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
+        for (const mode of ['navigation', 'keyboard', 'native', 'blank', 'small', 'empty', 'large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

@@ -17,6 +17,17 @@ def records(data, key):
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_transfer_category_uses_quicken_identity_and_ancestry(self):
+        with quicken.open_backup(sample("""
+            UPDATE ZTAG SET ZNAME='Virement', ZINTERNALNAME='Transfer' WHERE Z_PK=5;
+            INSERT INTO ZTAG (Z_PK,Z_ENT,ZNAME) VALUES (21,20,'Transfer');
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZCATEGORYTAG=21 WHERE Z_PK=7;
+        """)) as db:
+            entries = records(snapshot(db), 'entries')
+        self.assertTrue(entries['1']['transfer_category'])
+        self.assertTrue(entries['2']['transfer_category'])
+        self.assertFalse(entries['7']['transfer_category'])
+
     def test_decimal_cancellation(self):
         changes = """
             UPDATE ZTRANSACTION SET ZAMOUNT=0.0000000000000013 WHERE Z_PK=100;

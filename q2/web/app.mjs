@@ -1,19 +1,12 @@
-import { cashAt, reconciliation } from './reconciliation.mjs';
-import { buildModel, amountText, matches, isVisible } from './model.mjs';
+import { reconciliation } from './reconciliation.mjs';
+import { buildModel, amountText, matches } from './model.mjs';
 import { compileQuery } from './search.mjs';
+import { accountList } from './accounts.mjs';
 import { navigation } from './navigation.mjs';
 import { RegisterTable } from './register-table.mjs';
 
 const $ = id => document.getElementById(id);
 const number = n => n.toLocaleString('en-US');
-const types = {
-    CHECKING: 'Checking', CREDITCARD: 'Credit cards', SAVINGS: 'Savings',
-    BROKERAGENORMAL: 'Brokerage', BROKERAGEOTHER: 'Other investments',
-    BROKERAGEEDUCATIONSAVINGS: 'Education savings', RETIREMENTIRA: 'IRA',
-    RETIREMENTROTHIRA: 'Roth IRA', DEFERREDCOMPRETIREMENT401K: '401(k)',
-    DEFERREDCOMPRETIREMENT403B: '403(b)', ASSET: 'Assets', LOAN: 'Loans',
-    LIABILITY: 'Liabilities', MORTGAGE: 'Mortgages',
-};
 const date = new Intl.DateTimeFormat('en-US', {
     month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 });
@@ -37,93 +30,6 @@ async function fetchSnapshot() {
     }
     if (!response.ok) throw new Error('Snapshot unavailable');
     return response.json();
-}
-
-function accountList(model, data, filters, refresh) {
-    const today = new Date();
-    const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
-        .map(n => String(n).padStart(2, '0')).join('-');
-    const balances = cashAt(data, day);
-    const accountIndex = data.positions.columns.indexOf('account_id');
-    const investments = new Set(data.positions.rows.map(row => row[accountIndex]));
-    const groups = new Map();
-    const accounts = Array.from(model.accounts.values());
-    accounts.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    for (const account of accounts) {
-        const name = types[account.type] || account.type || 'Other';
-        if (!groups.has(name)) groups.set(name, []);
-        groups.get(name).push(account);
-    }
-    const groupNames = [...groups.keys()].sort((a, b) => a.localeCompare(b));
-    const toggle = open => {
-        $('workspace').classList.toggle('drawer', open);
-        if (open) $('hide').focus();
-        else $('show').focus();
-    };
-    $('show').onclick = () => toggle(true);
-    $('hide').onclick = () => toggle(false);
-    function choose(account) {
-        filters.account = account?.id;
-        $('title').textContent = account?.name || 'Register';
-        $('all').setAttribute('aria-pressed', String(!account));
-        for (const button of $('groups').querySelectorAll('button')) {
-            button.setAttribute('aria-pressed', String(button.dataset.id === filters.account));
-        }
-        if ($('workspace').classList.contains('drawer')) toggle(false);
-        refresh();
-    }
-    function render() {
-        filters.closed = $('closed').checked;
-        filters.inactive = $('inactive').checked;
-        $('groups').replaceChildren();
-        let count = 0;
-        for (const name of groupNames) {
-            const group = groups.get(name).filter(a => isVisible(a, filters));
-            if (!group.length) continue;
-            count += group.length;
-            const title = document.createElement('h2');
-            title.textContent = name;
-            $('groups').append(title);
-            for (const account of group) {
-                const button = document.createElement('button');
-                const label = document.createElement('div');
-                const name = document.createElement('span');
-                const balance = document.createElement('div');
-                balance.className = 'balance';
-                const amount = amountText(balances.get(account.id)?.amount);
-                const cashOnly = investments.has(account.id) ||
-                    /^(BROKERAGE|RETIREMENT|DEFERREDCOMP|MUTUALFUND)/.test(account.type);
-                const currency = document.createElement('small');
-                name.textContent = account.name || 'Unnamed account';
-                label.append(name);
-                currency.textContent = (cashOnly ? 'Cash · ' : '') + (account.currency || '—');
-                balance.append(amount, currency);
-                button.title = name.textContent;
-                button.dataset.id = account.id;
-                if (account.closed || account.active === 0) {
-                    const state = account.closed ? 'Closed' : 'Inactive';
-                    const badge = document.createElement('small');
-                    badge.className = 'account-state';
-                    badge.textContent = state;
-                    label.append(badge);
-                    button.className = state.toLowerCase();
-                    button.title += ' (' + state + ')';
-                }
-                button.title += '\n' + (amount === '—' ? 'Balance unavailable' : amount + ' ' + currency.textContent)
-                    + ' through ' + day;
-                button.append(label, balance);
-                button.onclick = () => choose(account);
-                $('groups').append(button);
-            }
-        }
-        $('account-count').textContent = count;
-        const selected = model.accounts.get(filters.account);
-        choose(isVisible(selected, filters) ? selected : null);
-    }
-    $('all').onclick = () => choose(null);
-    $('closed').onchange = $('inactive').onchange = render;
-    render();
-    return toggle;
 }
 
 function register(model, data) {
@@ -213,8 +119,8 @@ function register(model, data) {
         clearSearch();
         $('query').focus();
     };
-    const toggleAccounts = accountList(model, data, filters, refresh);
-    const show = navigation(table, model, {toggleAccounts, clearSearch});
+    const sidebar = accountList(model, data, filters, refresh);
+    const show = navigation(table, model, {sidebar, clearSearch});
     reconciliation(data, model, show);
 }
 

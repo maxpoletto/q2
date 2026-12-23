@@ -20,6 +20,8 @@ use their reference text.
 `lot_id` links each change to a lot. Transfers only expose another transaction
 when both entries reference one another. Download rows never enter the
 register independently.
+The `transfer_category` flag follows the imported internal Transfer category
+and its descendants regardless of display name. It does not imply a pair.
 
 Financial values use plain decimal strings or null. Integer inputs are exact.
 For a Quicken SQLite REAL we parse the shortest round-trip spelling as a
@@ -82,6 +84,9 @@ Keyboard navigation uses focus on ordinary account and transaction buttons.
 The register highlights the whole focused row. The account list keeps a
 separate focus outline so you can distinguish focus from selection.
 Moving through accounts leaves the current selection in place until Enter.
+Account traversal skips folded groups. A transfer jump saves the register
+filters, scroll, sort, sidebar state and any open review. It reveals the
+other transaction by ID and provides a return action.
 The last focused transaction is reused only while its button remains in
 the rendered rows. Search, the help dialog and reconciliation have separate
 focus handling. The register ignores modified shortcuts and text composition.

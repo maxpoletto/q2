@@ -49,7 +49,7 @@ const integrity = {
     broken: 'Broken database reference',
 };
 
-export function inspector(model, highlight, restore) {
+export function inspector(model, highlight, restore, jump) {
     const panel = document.getElementById('panel');
     const body = document.getElementById('details');
     const back = document.getElementById('back');
@@ -147,18 +147,34 @@ export function inspector(model, highlight, restore) {
             if (!row.entries.length) body.append(element('p', 'No entries recorded.', 'notice'));
             for (const {entry, category, recipient} of splitDetails(row.entries, model.accounts)) {
                 const group = element('section');
-                const title = split ? recipient : category || 'Uncategorized';
+                const title = split || entry.other_account_id ? recipient : category || 'Uncategorized';
                 fields(group, [
                     [title, amountText(entry.amount)],
                     ['Category', category !== title ? category : null],
                     ['Memo', entry.note],
                 ]);
-                if (entry.transfer_status === 'paired' && model.register.has(entry.other_transaction_id)) {
-                    group.append(button('View transfer', () => show(entry.other_transaction_id)));
-                } else if (entry.transfer_ref) {
-                    const label = entry.transfer_status === 'account_only' ? 'Account only' : 'Unresolved';
-                    if (entry.transfer_ref === title) group.append(element('small', label));
-                    else fields(group, [[label, entry.transfer_ref]]);
+                const target = model.register.get(entry.other_transaction_id);
+                if (entry.transfer_status === 'paired' && target) {
+                    const links = element('div', null, 'transfer-links');
+                    links.append(button('View transfer', () => show(target.id)),
+                        button('Go to transfer', () => {
+                            const saved = stack.slice();
+                            saved.at(-1).scroll = body.scrollTop;
+                            dismiss();
+                            jump(row, target, saved.length > 1 ? () => {
+                                stack.push(...saved);
+                                render();
+                            } : null);
+                        }));
+                    group.append(links);
+                } else if (entry.transfer_status === 'paired') {
+                    group.append(element('small', 'Linked transaction outside the register'));
+                } else if (entry.transfer_status === 'account_only') {
+                    group.append(element('small', 'Account only · No linked transaction'));
+                } else if (entry.transfer_status === 'unresolved') {
+                    fields(group, [['Unresolved reference', entry.transfer_ref || '—']]);
+                } else if (entry.transfer_category) {
+                    group.append(element('small', 'Category only · No linked transaction'));
                 }
                 body.append(group);
             }

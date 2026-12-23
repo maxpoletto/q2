@@ -1,9 +1,10 @@
 import { inspector } from './details.mjs';
+import { compileQuery } from './search.mjs';
 
 const $ = id => document.getElementById(id);
 const movement = new Map([['ArrowUp', -1], ['i', -1], ['ArrowDown', 1], ['k', 1]]);
 
-export function navigation(table, model, {toggleAccounts, clearSearch}) {
+export function navigation(table, model, {sidebar, clearSearch}) {
     const body = $('register').querySelector('tbody');
     const panel = $('panel');
     const help = $('help');
@@ -36,13 +37,58 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
         }
     }
 
-    const details = inspector(model, highlight, restore);
+    function jump(source, target, reopen) {
+        const review = $('reconciliation');
+        const fromReview = review.open;
+        if (fromReview) review.close();
+        const state = sidebar.state();
+        const sort = table.currentSort;
+        const scroll = scroller.scrollTop;
+        const fields = ['query', 'from', 'to'];
+        const values = fields.map(id => $(id).value);
+        const changes = [];
+        const next = {...state, account:target.account_id};
+        const flag = target.account.closed ? 'closed' : target.account.active === 0 ? 'inactive' : null;
+        if (flag && !next[flag]) {
+            next[flag] = true;
+            changes.push('Included ' + flag + ' accounts');
+        }
+        function clear(id, label) {
+            if (!$(id).value) return;
+            $(id).value = '';
+            changes.push('Cleared ' + label);
+        }
+        try {
+            if (!compileQuery(values[0])(target)) clear('query', 'search');
+        } catch { clear('query', 'invalid search'); }
+        if (!target.entered_date || target.entered_date < values[1]) clear('from', 'start date');
+        if (!target.entered_date || target.entered_date > values[2]) clear('to', 'end date');
+        $('jump').hidden = false;
+        $('jump').querySelector('span').textContent = changes.join(' · ');
+        sidebar.apply(next);
+        sidebar.reveal();
+        restore(target.id);
+        $('return-source').onclick = () => {
+            $('jump').hidden = true;
+            $('return-source').onclick = null;
+            fields.forEach((id,i) => { $(id).value = values[i]; });
+            sidebar.apply(state);
+            table.sort(sort.column, null, sort.ascending);
+            scroller.scrollTop = scroll;
+            table.draw();
+            if (fromReview) review.showModal();
+            if (reopen) reopen();
+            else if (fromReview) details.show(source.id);
+            else restore(source.id);
+        };
+    }
+    const details = inspector(model, highlight, restore, jump);
     function accounts() {
-        if (getComputedStyle($('accounts')).display === 'none') toggleAccounts(true);
-        $('accounts').querySelector('[aria-pressed=true]').focus();
+        if (getComputedStyle($('accounts')).display === 'none') sidebar.toggle(true);
+        sidebar.reveal().focus();
     }
     function closeDrawer() {
-        if ($('workspace').classList.contains('drawer')) toggleAccounts(false);
+        if ($('workspace').classList.contains('drawer')) sidebar.toggle(false);
     }
     function transactions() {
         closeDrawer();
@@ -51,7 +97,7 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
         (button || $('register')).focus({preventScroll:true});
     }
     function moveAccount(button, delta) {
-        const buttons = [$('all'), ...$('groups').querySelectorAll('button')];
+        const buttons = [$('all'), ...$('groups').querySelectorAll('div:not([hidden]) > button[data-id]')];
         buttons[buttons.indexOf(button) + delta]?.focus();
     }
 
@@ -77,7 +123,7 @@ export function navigation(table, model, {toggleAccounts, clearSearch}) {
             return;
         }
         if (event.shiftKey || $('reconciliation').open) return;
-        const account = target.closest('#all, #groups button');
+        const account = target.closest('#all, #groups button[data-id]');
         if (!panel.open && key === 'Escape') {
             if (target.closest('#accounts')) transactions();
             else if (target.closest('#register')) accounts();

@@ -53,8 +53,13 @@ def snapshot(db, observations=()):
             FROM register ORDER BY entered_date DESC, order_id DESC, id DESC
         """, ("amount", "units", "commission", "cost_basis", "numerator", "denominator")),
         "entries": _records(db, """
+            WITH RECURSIVE transfer_categories(id) AS (
+                SELECT id FROM categories WHERE internal_name='Transfer'
+                UNION SELECT c.id FROM categories c JOIN transfer_categories p ON c.parent_id=p.id
+            )
             SELECT id, transaction_id, category, amount, note, transfer_ref, transfer_status,
-                   other_account_id, other_transaction_id
+                   other_account_id, other_transaction_id,
+                   coalesce(category_id IN transfer_categories, 0) transfer_category
             FROM entry_details ORDER BY transaction_id, sequence, id
         """, ("amount",)),
         "lots": _records(db, """
