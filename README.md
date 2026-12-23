@@ -179,8 +179,11 @@ outside Q2's scope, so retain it too.
   Q2 reveals hidden accounts and clears conflicting filters as needed.
   **Back to source** restores the original view. An account name or a
   Transfer category alone does not identify the other transaction.
-- Use **Find transfer** on an unlinked entry to search the other account,
-  including closed accounts. Start within seven days, widen to 30 days or
+- Use **Find transfer** directly under **Migration checks → Account-only
+  transfers** or **Unresolved transfers**, or open the transaction details.
+  For a split, the finder uses the amount of the selected entry.
+  If Quicken names the source account, choose a different account to search.
+  Closed accounts are available. Start within seven days, widen to 30 days or
   choose all dates. Q2 looks for the exact opposite amount in the same
   currency. For a different currency, Q2 converts the selected entry to
   the destination account's currency using the source transaction's

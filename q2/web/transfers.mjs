@@ -66,8 +66,12 @@ export function transferEditor(model,data,edit,query) {
         tolerance.parentElement.hidden = !cross;
         const info = $('match-info');
         lookup.hidden = true;
-        info.textContent = target ? '' : 'Choose the other account.';
-        if (!target) return;
+        if (!target) {
+            info.textContent = source.other_account_id === row.account_id
+                ? 'Quicken names the same account. Choose the other account to search.'
+                : 'Choose the other account.';
+            return;
+        }
         const quotes = data.quotes.rows.concat(local || data.settings?.rates || []);
         const {matches,rate,expected} = candidates(model,source,target.id,quotes,
             dates.value === 'all' ? Infinity : Number(dates.value),
@@ -133,7 +137,8 @@ export function transferEditor(model,data,edit,query) {
                 a.closed ? 'Closed' : a.active === 0 ? 'Inactive' : ''].filter(Boolean).join(' · ');
             account.add(new Option(label,a.id));
         }
-        account.value = preferred || (choices.length === 1 ? choices[0].id : '');
+        account.value = choices.some(a=>a.id===preferred) ? preferred :
+            choices.length === 1 ? choices[0].id : '';
         find();
     }
     search.oninput = () => list();

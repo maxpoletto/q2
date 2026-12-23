@@ -122,6 +122,15 @@ export function inspector(model, highlight, restore, jump, transfer) {
         });
     }
 
+    function transferActions(group, entry) {
+        if (entry.manual || (entry.transfer_status !== 'paired' && /[1-9]/.test(entry.amount))) {
+            group.append(button(entry.manual ? 'Unlink transfer' : 'Find transfer', () => {
+                stack.at(-1).scroll = body.scrollTop;
+                transfer(entry, () => { updateIssues(); render(); });
+            }));
+        }
+    }
+
     function show(id) {
         const row = model.register.get(id);
         if (!row) return;
@@ -179,12 +188,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
                 } else if (entry.transfer_category) {
                     group.append(element('small', 'Category only · No linked transaction'));
                 }
-                if (entry.manual || (entry.transfer_status !== 'paired' && /[1-9]/.test(entry.amount))) {
-                    group.append(button(entry.manual ? 'Unlink transfer' : 'Find transfer', () => {
-                        stack.at(-1).scroll = body.scrollTop;
-                        transfer(entry, () => { updateIssues(); render(); });
-                    }));
-                }
+                transferActions(group,entry);
                 body.append(group);
             }
             if (row.changes.length) body.append(element('h3', 'Lot changes'));
@@ -213,9 +217,14 @@ export function inspector(model, highlight, restore, jump, transfer) {
             if (transaction) group.append(transactionLink(transaction));
         } else if (key === 'unequal' || key === 'same_account') {
             for (const id of item) group.append(transactionLink(id));
-        } else if (Array.isArray(item)) {
-            group.append(element('p', 'Entry #' + item[0] + ' · ' + model.entries.get(item[0])?.transfer_ref),
-                transactionLink(item[1]));
+        } else if (key === 'account_only' || key === 'unresolved') {
+            const [id,transaction] = item;
+            const entry = model.entries.get(id);
+            const row = model.register.get(transaction);
+            const amount = amountText(entry.amount) + ' ' + (row?.currency || '');
+            group.append(element('p', ['Entry #'+id,amount,entry.transfer_ref].join(' · ')),
+                transactionLink(transaction));
+            if (row) transferActions(group,entry);
         } else {
             group.append(transactionLink(item));
         }

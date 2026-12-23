@@ -88,6 +88,8 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
                 """
             if sys.argv[1] in ('edits','cached'):
                 changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
+            if sys.argv[1] == 'cached':
+                changes += "UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZTRANSFER='Compte été' WHERE Z_PK=5;"
             src.write_bytes(sample(changes + EVIDENCE).getvalue())
             native.import_file(src, path)
             src.unlink()
@@ -392,6 +394,26 @@ async function run(browser, mode) {
             await page.locator('#match-info').getByText(/5.0100 USD.*ECB.*2001-01-03/).waitFor();
             assert.ok(!await button('Look up ECB rate').isVisible());
             assert.ok(!requests.some(x=>x.endsWith('/settings')));
+            await button('Close transfer search').click();
+            await button('Close').click();
+            const before = Number(await page.locator('#issues').textContent());
+            await page.locator('#checks').click();
+            await page.locator('#details .check').filter({hasText:'Account-only transfers'}).click();
+            assert.match(await page.locator('#details section').innerText(),/−4.00 EUR/);
+            await button('Find transfer').click();
+            await page.locator('#transfer-editor').waitFor();
+            assert.equal(await page.locator('#target-account').evaluate(el=>el.selectedIndex),0);
+            assert.match(await page.locator('#match-info').innerText(),/same account/);
+            await page.locator('#target-name').fill('Savings');
+            await page.locator('#candidates input').first().check();
+            await button('Link transfer').click();
+            await page.locator('#details').getByText('No remaining items.').waitFor();
+            assert.equal(Number(await page.locator('#issues').textContent()),before-1);
+            await button('Back').click();
+            await page.locator('#details .check').filter({hasText:'Unresolved transfers'}).click();
+            await button('Find transfer').click();
+            await page.locator('#transfer-editor').waitFor();
+            assert.match(await page.locator('#transfer-origin').innerText(),/−3.00 EUR/);
         } else if (mode === 'edits') {
             const choices = () => page.locator('#reporting option').allTextContents();
             const accountCurrencies = ['By currency','EUR','GBP','USD'];
