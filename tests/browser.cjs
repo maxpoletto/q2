@@ -70,7 +70,7 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
+if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history','reviews','v3'):
     import signal
     signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
@@ -90,6 +90,16 @@ if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history'):
                     VALUES (31,18,86400,920.5),(32,18,259200,962);
                 INSERT INTO ZSECURITYSPLIT (Z_PK,ZSECURITY,ZSPLITDATE,ZNUMERATOR,ZDENOMINATOR)
                     VALUES (80,18,172800,2,1);
+                """
+            if sys.argv[1] == 'v3':
+                native.VERSION = 3
+            if sys.argv[1] == 'reviews':
+                changes += DESTINATION + """
+                UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZTRANSFER='Compte été' WHERE Z_PK=5;
+                INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
+                    VALUES (120,40,2,172800,0);
+                INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZTRANSFER)
+                    VALUES (20,120,0,'Unknown account');
                 """
             if sys.argv[1] in ('edits','cached'):
                 changes += DESTINATION + "UPDATE ZTRANSACTION SET ZENTEREDDATE=172800 WHERE Z_PK=103;"
@@ -462,6 +472,73 @@ async function run(browser, mode) {
             await page.clock.setFixedTime(new Date(2001,0,1,12,0,0));
             await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
             await page.locator('#groups [data-id="3"] .balance').filter({hasText:/−4.39/}).waitFor();
+        } else if (mode === 'v3') {
+            await posting(4).click();
+            assert.match(await page.locator('#details').innerText(),/q2 upgrade/);
+            assert.equal(await button('Mark reviewed').count(),0);
+            await button('Find transfer').first().click();
+            await button('Link transfer').waitFor();
+        } else if (mode === 'reviews') {
+            const details = page.locator('#details');
+            const check = name => details.locator('.check').filter({hasText:name});
+            const item = text => details.locator('section').filter({hasText:text});
+            const count = async () => Number(await page.locator('#issues').textContent());
+            const before = await count(), amount = await balance(4).innerText();
+            await page.locator('#checks').click();
+            await check('Unresolved transfers').click();
+            assert.equal(await button('Mark reviewed').count(),2);
+            assert.equal(await item('Unknown account').getByText('Find transfer').count(),0);
+            await item('Unknown account').getByText('Mark reviewed').click();
+            await item('Unknown account').waitFor({state:'detached'});
+            assert.equal(await count(),before-1);
+            await button('Find transfer').click();
+            await page.locator('#target-name').fill('Savings');
+            await page.getByText(/No eligible entries/).waitFor();
+            await page.locator('#transfer-editor').getByText('Mark reviewed',{exact:true}).click();
+            await details.getByText('No remaining items.').waitFor();
+            assert.equal(await count(),before-2);
+            await button('Back').click();
+            assert.equal(await check('Unresolved transfers').locator('.attention').count(),0);
+            await check('Reviewed transfers').click();
+            assert.equal(await button('Reopen').count(),2);
+            await item('−3.00 EUR').locator('button').first().click();
+            assert.equal(await button('Reopen').count(),1);
+            assert.equal(await button('Find transfer').count(),1);
+            assert.equal(await button('Mark reviewed').count(),1);
+            await button('Mark reviewed').click();
+            await button('Reopen').nth(1).waitFor();
+            assert.equal(await button('Find transfer').count(),0);
+            assert.equal(await count(),before-3);
+            await page.reload();
+            await balance(4).waitFor();
+            assert.equal(await balance(4).innerText(),amount);
+            assert.equal(await count(),before-3);
+            await page.locator('#checks').click();
+            await check('Reviewed transfers').click();
+            await page.setViewportSize({width:375,height:700});
+            assert.equal(await button('Reopen').count(),3);
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS+'/reviewed.png'});
+            await item('Unknown account').getByText('Reopen').click();
+            await item('Unknown account').waitFor({state:'detached'});
+            await key('Escape');
+            await check('Unresolved transfers').click();
+            assert.match(await details.innerText(),/Unknown account/);
+            await button('Close').click();
+            await posting(4).click();
+            await item('Unresolved reference').getByText('Reopen').click();
+            await button('Mark reviewed').waitFor();
+            assert.equal(await count(),before-1);
+            await item('No linked transaction').getByText('Reopen').click();
+            await button('Reopen').waitFor({state:'detached'});
+            assert.equal(await count(),before);
+            await item('No linked transaction').getByText('Find transfer').click();
+            await page.locator('#match-info').getByText(/same account/).waitFor();
+            await page.locator('#target-name').fill('Savings');
+            await page.locator('#candidates input').first().check();
+            await button('Link transfer').click();
+            await button('Unlink transfer').waitFor();
+            assert.equal(await button('Mark reviewed').count(),1);
+            assert.equal(await count(),before-1);
         } else if (mode === 'cached') {
             await button('Market data').click();
             await page.locator('#history summary').click();
@@ -976,7 +1053,7 @@ async function run(browser, mode) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
         }
         assert.deepEqual(errors, []);
-        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, mode === 'edits' ? 2 : 1);
+        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, ['edits','reviews'].includes(mode) ? 2 : 1);
         assert(requests.every(x => x.startsWith(new URL(url).origin + '/')));
         console.log('Passed', mode);
     } finally {
@@ -991,7 +1068,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['reviews','v3','running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

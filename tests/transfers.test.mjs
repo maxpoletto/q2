@@ -16,6 +16,16 @@ const model = {register, accounts:new Map([['B',{currency:'USD'}],['C',{currency
 const quotes = [['2026-02-10','EUR','USD','1.1','Quicken'],['2026-02-12','EUR','USD','2','ECB']];
 const ids = result => result.matches.map(m => m.entry.id);
 
+test('a reviewed leg is unavailable on both sides until reopened', () => {
+    const reviewed = new Set(['b']);
+    const find = () => ids(candidates({...model,reviewed},source,'B',quotes));
+    assert.deepEqual(find(),['e']);
+    reviewed.add('a');
+    assert.deepEqual(find(),[]);
+    reviewed.clear();
+    assert.deepEqual(find(),['e','b']);
+});
+
 test('rank unpaired split entries by exact opposing amount and dated FX distance', () => {
     assert.deepEqual(ids(candidates(model,source,'C',quotes)),['h']);
     const result = candidates(model,source,'B',quotes);

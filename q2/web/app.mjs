@@ -172,7 +172,7 @@ async function register(model, data, save) {
     async function edit(action, fields) {
         data.settings = await save(action,fields,data.settings?.revision ?? 0);
         if (action === 'rates' || action === 'price') await sidebar.refreshRates();
-        if (action === 'link' || action === 'unlink') applyLinks(model,data);
+        if (['link','unlink','review','reopen'].includes(action)) applyLinks(model,data);
         if (action === 'account') {
             const scroll = table.wrapper.scrollTop;
             applySettings(model,data.settings);

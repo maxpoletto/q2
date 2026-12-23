@@ -210,6 +210,15 @@ outside Q2's scope, so retain it too.
   In version 2 or later, select the matching entry and confirm **Link transfer**.
   **Unlink transfer** reverses a manual link. Both actions preserve the
   original amounts, splits and Quicken references.
+- If a reference is fine as it stands, click **Mark reviewed** in either
+  transfer list under **Migration checks** or beside the entry in transaction
+  details. The finder also offers this action when it finds no candidates.
+  It clears just that entry from pending checks, including a single leg of a
+  split. Amounts, references, balances and the other entries stay unchanged.
+  To undo it or look for a match later, click **Reopen** in **Migration
+  checks → Reviewed transfers** or in transaction details. Reviews are
+  saved in version 4 files and their backups. For an older Q2 file, first
+  [upgrade a copy](#create-a-q2-file).
 - Scroll through all matching transactions with the wheel, trackpad or
   scrollbar. The column headings stay visible. Use ↑ / ↓ or `i` / `k` to
   move one row at a time. The row stays highlighted while you inspect it.

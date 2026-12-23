@@ -91,7 +91,7 @@ function keyed({columns, rows}) {
 }
 
 export function buildModel(data) {
-    const model = {checks: {...data.checks}};
+    const model = {checks: {...data.checks, reviewed:[]}, reviewed:new Set()};
     for (const name of ['accounts', 'register', 'entries', 'lots', 'changes']) {
         model[name] = keyed(data[name]);
     }
@@ -147,8 +147,16 @@ export function applyLinks(model,data) {
         attach(b,a);
     }
     model.checks.paired = data.checks.paired + data.settings.links.length;
+    model.reviewed = new Set(data.settings.reviewed);
+    model.checks.reviewed = [];
     for (const kind of ['account_only','unresolved']) {
-        model.checks[kind] = data.checks[kind].filter(([id]) => !model.entries.get(id)?.manual);
+        model.checks[kind] = data.checks[kind].filter(item => {
+            const [id] = item;
+            if (model.entries.get(id)?.manual) return false;
+            if (!model.reviewed.has(id)) return true;
+            model.checks.reviewed.push(item);
+            return false;
+        });
     }
 }
 

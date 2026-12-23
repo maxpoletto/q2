@@ -142,11 +142,18 @@ other transaction by ID and provides a return action.
 
 The browser overlays saved manual pairs on the original entries in both
 directions. Migration checks count the effective pairs and omit resolved
-references. Each pending reference shows its entry amount alongside a
+references. The browser uses the entry IDs in `settings.reviewed` to
+separate pending checks from **Reviewed transfers**. Only pending findings
+contribute to the badge. After a link, unlink, review or reopen, the lists
+are rebuilt from the original findings and the new settings revision.
+Reopening preserves the imported distinction between unresolved and
+account-only references.
+
+Each pending reference shows its entry amount alongside a
 link to the parent transaction. The checks list and transaction details
 open the same finder for the selected entry. Only a different account can
 be the destination. The finder compares individual entries, excluding previously
-paired legs. It ranks by calendar-day distance then by the exact amount
+paired and reviewed legs. It ranks by calendar-day distance then by the exact amount
 gap. The finder requires the exact entered date of the source transaction
 for FX filtering. It converts the selected entry into the chosen account's
 currency. Neither the partner's date nor a rate from another day can

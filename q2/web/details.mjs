@@ -1,4 +1,5 @@
 import { amountText, balanceText } from './model.mjs';
+import { unlinkedReference } from './transfers.mjs';
 
 const recipients = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
 
@@ -146,13 +147,46 @@ export function inspector(model, highlight, restore, jump, transfer) {
         });
     }
 
+    function reviewInfo() {
+        body.append(element('p', transfer.reviewHint ||
+            'Mark an entry reviewed to clear its check and keep the original reference and amounts. Reopen it under Reviewed transfers.',
+            'review-note'));
+    }
+
+    async function changeReview(group, entry) {
+        const view = stack.at(-1);
+        view.scroll = body.scrollTop;
+        body.inert = true;
+        try {
+            await transfer.review(entry);
+            updateIssues();
+            if (stack.length) render();
+        } catch (error) {
+            group.querySelector('[role=alert]')?.remove();
+            const message = element('p',error.message,'notice');
+            message.setAttribute('role','alert');
+            group.append(message);
+        } finally {
+            body.inert = false;
+        }
+    }
+
     function transferActions(group, entry) {
-        if (entry.manual || (entry.transfer_status !== 'paired' && /[1-9]/.test(entry.amount))) {
-            group.append(button(entry.manual ? 'Unlink transfer' : 'Find transfer', () => {
+        const actions = element('div', null, 'transfer-links');
+        const reviewed = model.reviewed.has(entry.id);
+        if (reviewed) {
+            actions.append(element('span','Reviewed','credit'));
+        } else if (model.register.has(entry.transaction_id) &&
+                  (entry.manual || (entry.transfer_status !== 'paired' && /[1-9]/.test(entry.amount)))) {
+            actions.append(button(entry.manual ? 'Unlink transfer' : 'Find transfer', () => {
                 stack.at(-1).scroll = body.scrollTop;
-                transfer(entry, () => { updateIssues(); render(); });
+                transfer.open(entry, () => { updateIssues(); render(); });
             }));
         }
+        if (unlinkedReference(entry) && !transfer.reviewHint) {
+            actions.append(button(reviewed ? 'Reopen' : 'Mark reviewed', () => changeReview(group,entry)));
+        }
+        if (actions.children.length) group.append(actions);
     }
 
     function show(id) {
@@ -181,6 +215,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
             }
             const split = row.entries.length > 1;
             body.append(element('h3', split ? 'Splits' : 'Entry'));
+            if (row.entries.some(e => unlinkedReference(e) && !model.reviewed.has(e.id))) reviewInfo();
             if (!row.entries.length) body.append(element('p', 'No entries recorded.', 'notice'));
             for (const {entry, category, recipient} of splitDetails(row.entries, model.accounts)) {
                 const group = element('section');
@@ -245,14 +280,14 @@ export function inspector(model, highlight, restore, jump, transfer) {
             if (transaction) group.append(transactionLink(transaction));
         } else if (key === 'unequal' || key === 'same_account') {
             for (const id of item) group.append(transactionLink(id));
-        } else if (key === 'account_only' || key === 'unresolved') {
+        } else if (key === 'account_only' || key === 'unresolved' || key === 'reviewed') {
             const [id,transaction] = item;
             const entry = model.entries.get(id);
             const row = model.register.get(transaction);
             const amount = amountText(entry.amount) + ' ' + (row?.currency || '');
             group.append(element('p', ['Entry #'+id,amount,entry.transfer_ref].join(' · ')),
                 transactionLink(transaction));
-            if (row) transferActions(group,entry);
+            transferActions(group,entry);
         } else {
             group.append(transactionLink(item));
         }
@@ -266,12 +301,13 @@ export function inspector(model, highlight, restore, jump, transfer) {
             const line = items.length
                 ? button('', () => push(label, () => {
                     if (!checks[key].length) body.append(element('p', 'No remaining items.'));
+                    else if (key === 'account_only' || key === 'unresolved') reviewInfo();
                     checks[key].forEach(item => affected(key, item));
                 }))
                 : element('div');
             line.className = 'check';
             line.append(element('span', label), element('span', items.length || '✓',
-                items.length ? 'attention' : 'credit'));
+                items.length && key !== 'reviewed' ? 'attention' : 'credit'));
             body.append(line);
         }
     }
@@ -290,6 +326,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
         ]);
         checkGroup('Review', review);
         checkGroup('Consistency', integrity);
+        if (checks.reviewed.length) checkGroup('Completed', {reviewed:'Reviewed transfers'});
     });
     return {
         show, dismiss,

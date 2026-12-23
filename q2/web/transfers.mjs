@@ -10,7 +10,7 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
     const row = model.register.get(source.transaction_id);
     const target = model.accounts.get(account);
     const matches = [];
-    if (!target || row.account_id === account || !source.amount) return {matches};
+    if (!target || row.account_id === account || !source.amount || model.reviewed?.has(source.id)) return {matches};
     const from = row.currency, to = target.currency;
     const same = from === to;
     const day = row.entered_date;
@@ -24,7 +24,7 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
             : Infinity;
         if (distance > days) continue;
         for (const entry of partner.entries) {
-            if (entry.transfer_status === 'paired' || entry.amount == null) continue;
+            if (entry.transfer_status === 'paired' || entry.amount == null || model.reviewed?.has(entry.id)) continue;
             const [a,b] = decimal(entry.amount);
             if (a*n >= 0n) continue;
             const gap = expected ? abs(a*expected[1] - expected[0]*b) : 0n;
@@ -42,6 +42,10 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
     return {matches,rate,expected};
 }
 
+export function unlinkedReference(entry) {
+    return !entry.opening_balance && ['account_only','unresolved'].includes(entry.transfer_status);
+}
+
 export function transferEditor(model,data,edit,query) {
     const dialog = $('transfer-editor');
     const form = dialog.querySelector('form');
@@ -54,11 +58,14 @@ export function transferEditor(model,data,edit,query) {
     const message = $('transfer-message');
     const lookup = $('lookup-rate');
     const editable = data.settings?.version >= 2;
+    const canReview = data.settings?.version >= 4;
+    const mark = $('review-transfer');
     let source, refresh, busy = false, local = null;
     const destination = () => model.accounts.get(account.value);
 
     function find() {
         results.replaceChildren();
+        mark.hidden = true;
         save.disabled = true;
         const target = destination();
         const row = model.register.get(source.transaction_id);
@@ -92,6 +99,7 @@ export function transferEditor(model,data,edit,query) {
         }
         if (!matches.length) {
             results.textContent = 'No eligible entries. Try a wider range or another account.';
+            mark.hidden = !canReview || !unlinkedReference(source);
             return;
         }
         let offset = 0;
@@ -166,11 +174,14 @@ export function transferEditor(model,data,edit,query) {
         event.preventDefault();
         if (!editable || busy || save.disabled) return;
         const other = source.manual || form.elements.candidate.value;
-        const action = source.manual ? 'unlink' : 'link';
+        await submit(source.manual ? 'unlink' : 'link',{entry:source.id,other});
+    };
+    mark.onclick = () => submit('review',{entry:source.id});
+    async function submit(action, fields) {
         busy = true;
         form.inert = true;
         try {
-            await edit(action,{entry:source.id,other});
+            await edit(action,fields);
             dialog.close();
             refresh();
         } catch (error) {
@@ -178,11 +189,12 @@ export function transferEditor(model,data,edit,query) {
         } finally {
             form.inert = busy = false;
         }
-    };
-    return async (entry,redraw) => {
+    }
+    async function open(entry,redraw) {
         source = entry;
         refresh = redraw;
         form.reset();
+        mark.hidden = true;
         lookup.hidden = true;
         results.replaceChildren();
         const row = model.register.get(entry.transaction_id);
@@ -212,5 +224,12 @@ export function transferEditor(model,data,edit,query) {
         } else list(entry.other_account_id);
         dialog.showModal();
         if (!entry.manual) search.focus();
+    }
+    return {
+        open,
+        review: entry => edit(model.reviewed.has(entry.id) ? 'reopen' : 'review',{entry:entry.id}),
+        reviewHint: canReview ? null : data.settings?.version
+            ? 'To save reviews, run q2 upgrade original.q2 reviewed.q2 with your file and open the new copy.'
+            : readOnlyMessage(data),
     };
 }

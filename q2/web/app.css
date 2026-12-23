@@ -58,6 +58,7 @@ button { font-weight: 550; }
 .disclosure[aria-expanded=true]::before { transform: rotate(90deg); transform-origin: 2px center; }
 .disclosure[aria-expanded=false].contains-selection { background: var(--mint); color: var(--primary) !important; }
 .transfer-links, #jump { display: flex; align-items: center; gap: 18px; }
+.transfer-links { flex-wrap: wrap; row-gap: 0; }
 .transfer-links .link { width: auto; }
 #jump { padding: 8px 12px; margin-bottom: 10px; font-size: 13px; background: var(--mint); border-radius: 7px; }
 #return-source { color: var(--primary); flex: none; }
@@ -184,6 +185,7 @@ dd { text-align: right; white-space: pre-line; }
 .link { display: block; }
 .link small { display: block; margin-top: 4px; font-weight: 400; }
 #details .notice { color: #935300; }
+#details .review-note { font-size: 13px; }
 @media (max-width: 1140px) {
     [data-column=account] { display: none; }
     #register:not(.single-account) td[data-column=payee] .row-account { display: block; }
