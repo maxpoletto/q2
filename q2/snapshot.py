@@ -131,7 +131,12 @@ def _validate_export(db):
         WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'
     """))
     if actual != expected:
-        raise quicken.BackupError("Expected an SQLite export from this Quicken reader.")
+        # Accept the exact previous register definition. Shadow it with our
+        # current view in memory so even imports from old exports get code 7.
+        previous = expected["register"].replace(" WHEN 7 THEN 'Miscellaneous Expense'", "")
+        if actual != dict(expected, register=previous):
+            raise quicken.BackupError("Expected an SQLite export from this Quicken reader.")
+        db.execute(expected["register"].replace("CREATE VIEW", "CREATE TEMP VIEW", 1))
     if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
         raise quicken.BackupError("SQLite integrity check failed.")
 
@@ -161,10 +166,10 @@ def open_source(path):
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.execute("PRAGMA trusted_schema = OFF")
-            db.execute("PRAGMA query_only = ON")
             db.execute("PRAGMA temp_store = MEMORY")
             db.execute("PRAGMA mmap_size=268435456")
             _validate_export(db)
+            db.execute("PRAGMA query_only = ON")
             yield db, [], "export"
     except sqlite3.Error as exc:
         raise quicken.BackupError("Unreadable register database.") from exc

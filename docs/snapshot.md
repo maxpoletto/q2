@@ -2,9 +2,11 @@
 
 `q2.snapshot.load(path)` reads a Quicken backup in memory or opens a standalone
 reader export or [native file](native.md) in read-only mode.
-For exports the table and view
-definitions must match the bundled SQL. A journal or an incompatible schema
-causes an error. The reader checks SQLite integrity, calendar dates and
+For exports the table and view definitions must match the bundled SQL.
+The reader also accepts the exact register view that lacks the code 7
+label and shadows it with the current bundled view in memory. A journal
+or an incompatible schema causes an error. The reader checks SQLite
+integrity, calendar dates and
 financial values before sending data. The browser receives a complete
 snapshot and never opens SQLite. The snapshot includes positions, split
 events, [dated histories, observations and findings](reconciliation.md).
@@ -30,6 +32,11 @@ transaction and its only entry must both have known, exactly zero amounts.
 The test uses the stored numbers before display rounding. It makes no
 assumptions about account identity or the order of transactions. The
 original reference, transfer status and account ID stay in `entries`.
+
+Investment type 7 maps to **Miscellaneous Expense**. The native register
+view supplies this label when an older import stored a null action.
+The transaction retains code 7 and the entry retains its source category.
+With zero units the expense changes cash once and leaves holdings unchanged.
 
 Financial values use plain decimal strings or null. Integer inputs are exact.
 For a Quicken SQLite REAL we parse the shortest round-trip spelling as a

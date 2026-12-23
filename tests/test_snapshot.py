@@ -8,8 +8,18 @@ from unittest.mock import Mock
 
 import quicken
 from q2 import native
+from q2.reconcile import as_of
 from q2.snapshot import load, snapshot
 from tests.fixtures import OPENINGS, read, sample
+
+
+EXPENSE = """
+    INSERT INTO ZTAG (Z_PK,Z_ENT,ZNAME) VALUES (20,20,'Fees & Charges');
+    UPDATE ZTRANSACTION SET ZTYPE=7 WHERE Z_PK=100;
+    UPDATE ZTRANSACTION SET ZTYPE=7,ZPOSITION=12,ZENTEREDDATE=86400,ZUNITS=0,
+        ZAMOUNT=-1.25 WHERE Z_PK=105;
+    UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=-1.25,ZCATEGORYTAG=20 WHERE Z_PK=8;
+"""
 
 
 def records(data, key):
@@ -18,6 +28,59 @@ def records(data, key):
 
 
 class SnapshotTests(unittest.TestCase):
+    def check_expense(self, path):
+        before = path.read_bytes()
+        data = load(path)
+        self.assertEqual(path.read_bytes(),before)
+        rows = records(data,'register').values()
+        expense, = [r for r in rows if r['investment_code']==7]
+        self.assertEqual(expense['investment_action'],'Miscellaneous Expense')
+        self.assertFalse(any(r['investment_action'] for r in rows if not r['investment']))
+        entry, = [e for e in records(data,'entries').values() if e['transaction_id']==expense['id']]
+        self.assertEqual(entry['category'],'Fees & Charges')
+        self.assertEqual(data['checks']['unknown'],[])
+        result = as_of(data)
+        self.assertEqual(result['findings'],[])
+        holding, = result['holdings']
+        self.assertFalse(holding['uncertain'])
+        self.assertEqual(holding['register_units'],holding['units'])
+        self.assertEqual(holding['units'],'0.12345678')
+        self.assertEqual(holding['cost_basis'],'35.25')
+        self.assertEqual(next(c['amount'] for c in result['cash']
+                              if c['account_id']==expense['account_id']),'-36.5')
+
+    def test_miscellaneous_expense_and_existing_native_files(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder)/'sample.quickenbackup'
+            source.write_bytes(sample(EXPENSE).getvalue())
+            self.check_expense(source)
+            book = source.with_suffix('.q2')
+            native.import_file(source,book)
+            self.check_expense(book)
+            with closing(sqlite3.connect(book)) as db, db:
+                # Simulate a Q2 import made before the code was recognized.
+                self.assertEqual(db.execute("""UPDATE investment_events SET investment_action=NULL
+                    WHERE investment_action='Miscellaneous Expense'""").rowcount,1)
+            self.check_expense(book)
+
+    def test_reader_exports_with_and_without_the_expense_label(self):
+        with TemporaryDirectory() as folder:
+            export = Path(folder)/'reader.sqlite'
+            with quicken.open_backup(sample(EXPENSE)) as db:
+                quicken.export(db,export)
+            self.check_expense(export)
+            with closing(sqlite3.connect(export)) as db:
+                sql, = db.execute("SELECT sql FROM sqlite_schema WHERE name='register'").fetchone()
+                old = sql.replace(" WHEN 7 THEN 'Miscellaneous Expense'",'')
+                self.assertNotEqual(old,sql)
+                db.executescript('DROP VIEW register; '+old)
+                self.check_expense(export)
+                native.import_file(export,export.with_suffix('.q2'))
+                self.check_expense(export.with_suffix('.q2'))
+                db.executescript("DROP VIEW register; "+old.replace("'Buy'","'Untrusted'"))
+                with self.assertRaises(quicken.BackupError):
+                    load(export)
+
     def test_zero_openings_keep_source_references_and_leave_review(self):
         with TemporaryDirectory() as folder:
             source = Path(folder)/'book.quickenbackup'

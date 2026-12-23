@@ -7,7 +7,9 @@ CREATE TEMP VIEW register AS
 SELECT t.id, t.account_id, t.entered_date, t.posted_date, t.order_id,
        t.entity, t.type_code, p.name payee, x.name action, t.note, t.fi_note,
        t.check_number, t.reference, money(t.amount) amount, a.currency,
-       i.investment_action, s.name security, s.ticker, i.position_id,
+       coalesce(i.investment_action, CASE WHEN t.kind='investment' AND t.type_code=7
+           THEN 'Miscellaneous Expense' END) investment_action,
+       s.name security, s.ticker, i.position_id,
        quantity(i.units) units, money(i.commission) commission,
        money(i.cost_basis) cost_basis, i.acquisition_date,
        t.placeholder_account_id, t.placeholder_target_date,

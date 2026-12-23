@@ -254,7 +254,7 @@ CREATE VIEW register AS
 SELECT t.*, a.name AS account, a.currency, p.name AS payee, x.name AS action,
        s.id AS security_id, s.name AS security, s.ticker, d.fitid,
        CASE WHEN t.entity = 'InvestmentTransaction' THEN CASE t.type_code
-           WHEN 2 THEN 'Add Shares' WHEN 3 THEN 'Buy'
+           WHEN 2 THEN 'Add Shares' WHEN 3 THEN 'Buy' WHEN 7 THEN 'Miscellaneous Expense'
            WHEN 8 THEN 'Long-term Capital Gain' WHEN 9 THEN 'Short-term Capital Gain'
            WHEN 10 THEN 'Dividend' WHEN 11 THEN 'Interest'
            WHEN 13 THEN 'Reinvest Long-term Capital Gain'

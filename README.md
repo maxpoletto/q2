@@ -415,6 +415,9 @@ ORDER BY entered_date, order_id, id;
   original reference even when it cannot find a match.
 - Investment action labels are inferred from observed type codes, categories
   and unit movements. Unknown actions have a null label and retain their code.
+  Quicken investment code 7 appears as **Miscellaneous Expense**. Search
+  for `"Miscellaneous Expense"` to find these transactions. Their original
+  categories, such as **Fees & Charges**, remain searchable with `cat:`.
   `unmatched_lots` lists lots whose initial or latest snapshot lacks a matching
   dated change in units and cost basis. The checks measure internal consistency.
   Compare balances and open lots with Quicken before relying on a migration.
