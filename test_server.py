@@ -16,7 +16,10 @@ from test_quicken import sample
 
 class LocalServerTests(unittest.TestCase):
     def setUp(self):
-        self.httpd = server.RegisterServer({"test": "private memo"})
+        self.start(server.RegisterServer({"test": "private memo"}))
+
+    def start(self, httpd):
+        self.httpd = httpd
         self.addCleanup(self.httpd.server_close)
         worker = Thread(target=self.httpd.serve_forever, args=(0.01,))
         worker.start()
@@ -25,10 +28,10 @@ class LocalServerTests(unittest.TestCase):
         self.origin, token = self.httpd.url.split('/#')
         self.auth = {'Authorization': 'Bearer ' + token}
 
-    def request(self, path='/snapshot', method='GET', **headers):
+    def request(self, path='/snapshot', method='GET', body=None, **headers):
         client = HTTPConnection(*self.httpd.server_address, timeout=3)
         try:
-            client.request(method, path, headers=headers)
+            client.request(method, path, body=body, headers=headers)
             response = client.getresponse()
             body = response.read()
             self.assertIn('no-store', response.getheader('Cache-Control'))
@@ -61,6 +64,47 @@ class LocalServerTests(unittest.TestCase):
             self.assertEqual(self.request(path, **self.auth)[0].status, 404)
         for method in ['PUT', 'HEAD', 'OPTIONS', 'POST', 'DELETE']:
             self.assertEqual(self.request(method=method, **self.auth)[0].status, 405)
+
+    def test_protected_edits(self):
+        headers = {**self.auth,'Origin':self.origin,'Content-Type':'application/json'}
+        def post(body='{}',**kwargs):
+            return self.request('/settings','POST',body,**kwargs)[0].status
+        for omit in ['Origin','Authorization']:
+            self.assertEqual(post(**{k:v for k,v in headers.items() if k!=omit}),403)
+        for key in ['Authorization','Host','Origin']:
+            self.assertEqual(post(**{**headers,key:'other'}),403)
+        self.assertEqual(post(**{**headers,'Content-Type':'text/plain'}),415)
+        self.assertEqual(post(' ' * 5000,**headers),413)
+        for body in ['[', '[]', '{}', '{"action":"unknown","revision":0}']:
+            self.assertEqual(post(body,**headers),400)
+        self.assertEqual(post('{"action":"account","revision":0}',**headers),403)
+        self.assertEqual(post(**{**headers, 'Transfer-Encoding':'chunked'}),400)
+
+    def test_edit_conflict_refreshes_snapshot_and_replaced_file_is_rejected(self):
+        from q2 import native, edits
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'register.q2'
+            src = path.with_suffix('.quickenbackup')
+            src.write_bytes(sample().getvalue())
+            native.import_file(src,path)
+            self.start(server.RegisterServer(server.load(path),path))
+            def save(revision):
+                fields = dict(account='1',name='New',group='Work')
+                body = json.dumps(dict(action='account',revision=revision,**fields))
+                return self.request('/settings','POST',body,Origin=self.origin,
+                                    **self.auth,**{'Content-Type':'application/json'})
+            response,body = save(0)
+            self.assertEqual(response.status,200)
+            state = json.loads(body)
+            self.assertEqual(state['accounts']['1']['name'],'New')
+            self.assertEqual(save(-1)[0].status,400)
+            saved = edits.save(path,state['uuid'],1,'account',dict(account='1',name='Other',group=None))
+            self.assertEqual(save(1)[0].status,409)
+            data = json.loads(gzip.decompress(self.request(**self.auth)[1]))
+            self.assertEqual(data['settings'],saved)
+            path.rename(path.with_suffix('.old'))
+            native.create(path)
+            self.assertEqual(save(2)[0].status,503)
 
     def test_asset_error_does_not_log_paths(self):
         with patch.object(server, 'WEB', Path('/nonexistent/q2/assets')), \

@@ -1,0 +1,99 @@
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from q2 import native, edits
+from q2.quicken import BackupError
+from q2.snapshot import load
+from test_quicken import sample
+
+DESTINATION = """
+    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
+        VALUES (108,40,2,86400,8),(109,40,3,86400,5);
+    INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT)
+        VALUES (10,108,4),(11,108,4),(12,109,5);
+"""
+
+
+class EditTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'test.q2'
+        src = self.path.with_suffix('.quickenbackup')
+        src.write_bytes(sample(DESTINATION).getvalue())
+        native.import_file(src, self.path)
+        self.data = load(self.path)
+        self.uuid = self.data['settings']['uuid']
+
+    def save(self, action, revision=0, **values):
+        return edits.save(self.path, self.uuid, revision, action, values)
+
+    def test_names_groups_revisions_and_restore(self):
+        state = self.save('account', account='1', name=' New ', group='Family')
+        self.assertEqual(state['revision'],1)
+        self.assertEqual(state['accounts']['1'], {'name':'New','group':'Family'})
+        self.assertEqual(state['groups'],['Family'])
+        with self.assertRaises(edits.Conflict):
+            self.save('account',account='1',name='Outdated',group=None)
+        with self.assertRaises(BackupError):
+            edits.save(self.path,'other',1,'account',dict(account='1',name='X',group=None))
+        copy = self.path.with_name('backup.q2')
+        native.backup(self.path, copy)
+        self.assertEqual(load(copy), dict(self.data,settings=state))
+        state = self.save('account',1,account='1',name=None,group=None)
+        self.assertEqual(state['accounts'],{})
+        self.assertEqual(state['groups'],['Family'])
+        self.assertEqual(self.save('account',2,account='2',name='Savings',group='family')['groups'],['Family'])
+
+    def test_invalid_or_interrupted_edits_leave_no_group(self):
+        for bad in [dict(name='  '),dict(group=''),dict(name=True),dict(account=1),
+                    dict(currency='XYZ'),dict(account='0'),dict(account='999'),dict(name='x'*161),
+                    dict(group='a\nB')]:
+            values = dict(account='1',name='A',group='New')
+            values.update(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.save('account',**values)
+        with patch('q2.native.settings',side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.save('account',account='1',name='Test',group='Uncommitted')
+        self.assertEqual(load(self.path),self.data)
+        with self.assertRaises(ValueError):
+            self.save('sql')
+        with self.assertRaises(ValueError):
+            self.save('link',entry='1')
+        with self.assertRaises(ValueError):
+            self.save('account',True,account='1',name='A',group=None)
+        Path(str(self.path)+'-journal').touch()
+        with self.assertRaises(BackupError):
+            self.save('account',account='1',name='New',group=None)
+
+    def test_link_split_entries_once_and_undo_without_losing_source(self):
+        state = self.save('link',entry='5',other='9')
+        self.assertEqual(state['links'],[['5','9']])
+        self.assertEqual(load(self.path),dict(self.data,settings=state))
+        for a,b in [('5','10'),('6','9'),('3','10'),('4','5'),('9','9'),('6','10'),
+                    ('1','2'),('2','999'),('2','8'),('7','5')]:
+            with self.subTest(a=a,b=b), self.assertRaises(ValueError):
+                self.save('link',1,entry=a,other=b)
+        with self.assertRaises(ValueError):
+            self.save('unlink',1,entry='3',other='4')
+        cross = self.save('link',1,entry='6',other='11')
+        self.assertEqual(len(cross['links']),2)
+        self.save('unlink',2,entry='9',other='5')
+        self.save('unlink',3,entry='6',other='11')
+        self.data['settings']['revision'] = 4
+        self.assertEqual(load(self.path),self.data)
+
+    def test_corrupt_revision_or_reused_leg(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute('INSERT INTO manual_transfers VALUES(3,9)')
+            db.commit()
+            with self.assertRaises(BackupError):
+                load(self.path)
+            db.execute('DELETE FROM edit_state')
+            db.commit()
+            with self.assertRaises(BackupError):
+                load(self.path)

@@ -68,3 +68,12 @@ imported ledger and evidence tables retain their definitions. The upgrade
 command works on an independent copy and compares every version 1 table
 before publishing. Native readers and backups use SQLite read transactions
 and file locking so they see a consistent revision.
+
+Edits use a short immediate transaction on an existing v2 file, with
+schema, file UUID and revision checks under lock. Each successful edit
+increments the revision. Display overrides reference account IDs.
+Manual links pair two existing unpaired entries from distinct accounts
+with opposing signs. Same-currency entries must cancel exactly. Imported
+references remain intact and only manual links may be undone. The
+`settings` section of the native snapshot carries the overrides separately
+from the imported rows so they can be reset without reconstructing history.

@@ -5,7 +5,7 @@ with `python3 -m pip install .`. Q2 reads the file before accepting requests.
 The launcher remembers the resolved path of a successfully opened file in
 `~/.config/q2/last-file`. This is a local, single-user application.
 
-The server binds an OS-selected loopback port. Its only data route serves a
+The server binds an OS-selected loopback port. The snapshot route serves a
 precompressed [snapshot](snapshot.md) with a random bearer token generated
 at startup. Requests must use the correct host and port, with the same
 origin if specified. All assets are local and responses disallow caching.
@@ -19,6 +19,12 @@ reuse it to fetch the same startup snapshot. A 403 clears a rejected stored
 token. The private link still works when storage is blocked. A duplicated
 or restored tab may inherit the token. Ctrl-C stops the server and invalidates
 the token. Close the tab to discard the loaded data.
+
+POST `/settings` requires a single matching Host, Origin and bearer token.
+Accept JSON only, with a bounded request length. The server selects the
+opened file and checks its filesystem identity. A lock serializes changes
+and publication of the revised snapshot. On revision conflicts the server
+refreshes the saved settings and returns 409. The tab can then reload.
 
 The offline table widget is SortableTable 1.5.0 from Max Poletto's jsutil
 repository at revision `d6b94c1`. The JS file in `q2/web` is an unchanged

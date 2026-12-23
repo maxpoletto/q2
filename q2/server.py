@@ -7,11 +7,13 @@ import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import sys
 from tempfile import NamedTemporaryFile
+from threading import Lock
 import webbrowser
 
-from . import commands
+from . import commands, edits
 from .quicken import BackupError
 from .snapshot import load
 
@@ -47,13 +49,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         super().end_headers()
 
+    def authenticated(self):
+        headers = self.headers.get_all("Authorization", [])
+        return len(headers) == 1 and secrets.compare_digest(headers[0].encode(), self.server.authorization)
+
     def do_GET(self):
         if (self.headers.get_all("Host") != [self.server.host]
                 or self.headers.get_all("Origin") not in (None, [self.server.origin])):
             return self.send_error(403)
         if self.path == "/snapshot":
-            authorization = self.headers.get("Authorization", "").encode()
-            if not secrets.compare_digest(authorization, self.server.authorization):
+            if not self.authenticated():
                 return self.send_error(403)
             body = self.server.snapshot
             self.send_response(200)
@@ -73,19 +78,78 @@ class Handler(BaseHTTPRequestHandler):
     def unsupported(self):
         self.send_error(405)
 
-    do_POST = do_HEAD = do_PUT = do_DELETE = do_OPTIONS = do_PATCH = unsupported
+    do_HEAD = do_PUT = do_DELETE = do_OPTIONS = do_PATCH = unsupported
+
+    def do_POST(self):
+        if self.path != '/settings':
+            return self.unsupported()
+        if (self.headers.get_all('Host') != [self.server.host] or
+                self.headers.get_all('Origin') != [self.server.origin] or not self.authenticated()):
+            return self.send_error(403)
+        if self.headers.get_all('Content-Type') != ['application/json']:
+            return self.send_error(415)
+        try:
+            lengths = self.headers.get_all('Content-Length', [])
+            if len(lengths) != 1 or 'Transfer-Encoding' in self.headers:
+                raise ValueError
+            size = int(lengths[0])
+            if not 0 < size <= 4096:
+                return self.send_error(413)
+            request = json.loads(self.rfile.read(size).decode('utf-8'))
+            if not isinstance(request,dict) or request.get('action') not in ('account','link','unlink'):
+                raise ValueError
+            if not self.server.file:
+                return self.send_error(403)
+            settings = self.server.save(request)
+        except edits.Conflict:
+            return self.send_error(409)
+        except (ValueError, KeyError, RecursionError):
+            return self.send_error(400)
+        except (OSError, BackupError, sqlite3.Error):
+            return self.send_error(503)
+        body = json.dumps(settings).encode()
+        self.send_response(200)
+        self.send_header('Content-Type','application/json')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def compressed(data):
+    encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    return gzip.compress(encoded.encode(), compresslevel=5)
 
 
 class RegisterServer(ThreadingHTTPServer):
-    def __init__(self, data):
-        encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        self.snapshot = gzip.compress(encoded.encode(), compresslevel=5)
+    def __init__(self, data, path=None):
+        self.snapshot = compressed(data)
+        self.lock = Lock()
+        settings = (data or {}).get('settings',{})
+        self.file = path.resolve() if path and settings.get('version') == 2 else None
+        self.identity = self.file.stat() if self.file else None
+        self.uuid = settings.get('uuid')
         token = secrets.token_urlsafe(32)
         self.authorization = ("Bearer " + token).encode()
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.origin = "http://" + self.host
         self.url = self.origin + "/#" + token
+
+    def save(self, request):
+        with self.lock:
+            if not os.path.samestat(self.identity, self.file.stat()):
+                raise BackupError('Opened file was replaced')
+            data = json.loads(gzip.decompress(self.snapshot))
+            try:
+                settings = edits.save(self.file, self.uuid, request.pop('revision'),
+                                      request.pop('action'), request)
+            except edits.Conflict as exc:
+                data['settings'] = exc.args[0]
+                self.snapshot = compressed(data)
+                raise
+            data['settings'] = settings
+            self.snapshot = compressed(data)
+            return settings
 
     def handle_error(self, request, client_address):
         print("Q2 could not complete a browser request.", file=sys.stderr)
@@ -127,7 +191,7 @@ def main(argv=None):
             data = load(path, args.references) if args.references else load(path)
         elif args.references:
             raise ValueError("A comparison requires a register")
-        with RegisterServer(data) as httpd:
+        with RegisterServer(data, path) as httpd:
             if args.file is not None:
                 _remember(config, path.resolve())
             opened = False
