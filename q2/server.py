@@ -28,6 +28,7 @@ ASSETS = {
     "/sortable-table.js": ("sortable-table.js", "text/javascript"),
     "/app.mjs": ("app.mjs", "text/javascript"),
     "/accounts.mjs": ("accounts.mjs", "text/javascript"),
+    "/money.mjs": ("money.mjs", "text/javascript"),
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

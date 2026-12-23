@@ -22,6 +22,7 @@ changes = """
     UPDATE ZUSERPAYEE SET ZNAME='Railway <img src=x onerror=alert(1)>';
     UPDATE ZTRANSACTION SET ZNOTE='Station ticket' WHERE Z_PK=100;
     INSERT INTO ZACCOUNT (Z_PK,ZNAME,ZCURRENCY,ZACTIVE,ZCLOSED) VALUES(4,'Dormant','GBP',0,0);
+    INSERT INTO ZFOREXQUOTE VALUES(1,'EUR','USD',0,1.25,0,0);
 """
 if sys.argv[1] == 'navigation':
     changes += """
@@ -391,6 +392,17 @@ async function run(browser, mode) {
             console.log('40,006 rows', {loaded, filterMs:ms, heapUsedMB:Math.round(heap.usedSize/1e6)});
         } else if (mode === 'small') {
             assert.equal(await rows.count(), 5);
+            const grand = page.locator('#grand');
+            assert.match(await grand.innerText(), /−22.30 EUR/);
+            assert.match(await grand.innerText(), /−35.25 USD/);
+            await button('Totals settings').click();
+            await page.locator('#reporting').selectOption('USD');
+            await page.getByText(/Quicken · 2001-01-01/).waitFor();
+            await key('Escape');
+            assert.match(await grand.innerText(), /−63.12 USD/);
+            await page.locator('#closed').check();
+            assert.match(await grand.innerText(), /−44.38 USD/);
+            await page.locator('#closed').uncheck();
             const account = id => page.locator('#groups button[data-id="' + id + '"]');
             assert.match(await account(1).innerText(), /−22\.30\s+EUR/);
             assert.match(await account(3).innerText(), /−35\.25\s+Cash · USD/);
@@ -443,6 +455,7 @@ async function run(browser, mode) {
             await page.keyboard.press('Escape');
             await button('Close reconciliation').click();
             await page.locator('#inactive').check();
+            assert.match(await grand.innerText(), /Incomplete/);
             assert.match(await account(4).innerText(), /Inactive/);
             assert.match(await account(4).innerText(), /—\s+GBP/);
             await account(4).click();

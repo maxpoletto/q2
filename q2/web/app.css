@@ -29,6 +29,16 @@ button { font-weight: 550; }
 .brand { display: flex; align-items: center; padding: 28px 24px; gap: 10px;
     font-size: 25px; font-weight: 750; letter-spacing: -1.2px; }
 .brand svg { width: 32px; color: var(--primary); }
+.cog { display: grid; place-items: center; color: var(--primary); font: 23px/1 sans-serif;
+    border-radius: 6px; min-width: 32px; height: 32px; }
+.cog:hover { background: var(--mint); }
+#totals-settings { margin-left: auto; }
+#grand { display: flex; align-items: baseline; margin: 0 24px; gap: 10px;
+    color: var(--soft); font-size: 13px; max-height: 22dvh; overflow-y: auto; }
+.subtotal { margin-left: auto; text-align: right; font-weight: 600; color: var(--ink);
+    overflow-wrap: anywhere; flex-shrink: 0; max-width: 60%; }
+#grand .subtotal { font-size: 14px; }
+#groups .subtotal .attention { color: #935300; }
 #all, #groups button {
     display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 7px;
 }
@@ -43,6 +53,7 @@ button { font-weight: 550; }
 #groups .disclosure { margin-top: 10px; padding-block: 8px; font-size: 12px; font-weight: 650;
     color: var(--soft); justify-content: flex-start; gap: 7px; overflow-wrap: anywhere; }
 .disclosure::before { content: ''; border: 4px solid transparent; border-left-color: currentColor; }
+#groups .disclosure { border-top: 1px solid var(--line); border-radius: 0; }
 .disclosure[aria-expanded=true]::before { transform: rotate(90deg); transform-origin: 2px center; }
 .disclosure[aria-expanded=false].contains-selection { background: var(--mint); color: var(--primary) !important; }
 .transfer-links, #jump { display: flex; align-items: center; gap: 18px; }
@@ -233,6 +244,21 @@ dd { text-align: right; white-space: pre-line; }
 #help dt, #help dd { color: inherit; text-align: left; }
 #help kbd { display: inline-block; color: var(--primary); background: var(--panel); }
 #help p { color: var(--soft); }
+.settings { width: min(460px, 96%); padding: 0; border: none; border-radius: 12px;
+    max-height: 92dvh; color: var(--ink); overflow-wrap: anywhere; }
+.settings::backdrop { background: rgba(20,42,39,.32); }
+.settings .panel-header button { margin-left: auto; font-size: 22px; }
+.settings section { padding: 18px 22px; display: grid; gap: 16px; }
+.settings label { display: grid; gap: 6px; font-weight: 600; }
+.settings input, .settings select { border: 1px solid #bdceca; padding: 9px;
+    border-radius: 6px; font: inherit; font-weight: 400; background: white; color: var(--ink);
+    width: 100%; min-width: 0; }
+.settings section > * { min-width: 0; }
+.settings .outline { justify-content: center; }
+.settings :disabled { opacity: .6; }
+#breakdown { border-top: 1px solid var(--line); }
+#breakdown strong { display: block; margin-top: 16px; }
+#breakdown p { margin-top: 10px; }
 @media (max-width: 480px) {
     #help { max-height: 100dvh; border-radius: 0; }
     #help section { padding: 0 15px 10px; font-size: 12px; }

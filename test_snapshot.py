@@ -17,6 +17,16 @@ def records(data, key):
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_dated_fx_quotes(self):
+        changes = """
+            INSERT INTO ZFOREXQUOTE VALUES (1,'EUR','USD',0,1.25,0,0),
+               (2,'NZD','USD',0,0.55,0.6,0),(3,'GBP','USD',0,0,NULL,0);
+        """
+        with quicken.open_backup(sample(changes)) as db:
+            self.assertEqual(snapshot(db)['quotes']['rows'], [
+                ['2001-01-01','EUR','USD','1.25','Quicken'],
+                ['2001-01-01','NZD','USD','0.6','Manual']])
+
     def test_transfer_category_uses_quicken_identity_and_ancestry(self):
         with quicken.open_backup(sample("""
             UPDATE ZTAG SET ZNAME='Virement', ZINTERNALNAME='Transfer' WHERE Z_PK=5;

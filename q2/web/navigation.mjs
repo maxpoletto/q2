@@ -109,7 +109,7 @@ export function navigation(table, model, {sidebar, clearSearch}) {
     };
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
-            event.altKey || help.open) return;
+            event.altKey || help.open || document.querySelector('.settings[open]')) return;
         const {key, target} = event;
         if (target === $('query') && (key === 'Escape' || key === 'Enter')) {
             event.preventDefault();

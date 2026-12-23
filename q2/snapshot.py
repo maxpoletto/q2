@@ -38,8 +38,23 @@ def _records(db, query, decimals=()):
     return {"columns": columns, "rows": rows}
 
 
+def quotes(db):
+    table = _records(db, """
+        SELECT quote_date,from_currency,to_currency,rate,manual_rate
+        FROM exchange_rates WHERE quote_date IS NOT NULL ORDER BY quote_date,id
+    """, ('rate','manual_rate'))
+    rows = []
+    for day, base, target, rate, manual in table['rows']:
+        if manual and quicken.decimal_value(manual) > 0:
+            rows.append([day,base,target,manual,'Manual'])
+        elif rate and quicken.decimal_value(rate) > 0:
+            rows.append([day,base,target,rate,'Quicken'])
+    return {'columns': table['columns'][:4] + ['source'], 'rows': rows}
+
+
 def snapshot(db, observations=()):
     data = reconcile.build_history({
+        "quotes": quotes(db),
         "accounts": _records(db, """
             SELECT id, name, type, currency, active, closed FROM accounts ORDER BY id
         """),

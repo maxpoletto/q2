@@ -95,6 +95,12 @@ outside Q2's scope, so retain it too.
   403(b) accounts start under **Retirement accounts**. Pressing `a`
   reopens the selected account's group. Use Left/Right on a group heading
   to fold or expand it. The tab remembers folds through a refresh.
+- Group headings and **All accounts** total the included accounts, even
+  when folded. Use the sidebar cog to include all accounts, show totals
+  by currency or convert them to one currency. The breakdown lists the
+  exchange rates and dates. **Incomplete** means balances are missing or
+  amounts remain in their original currency because conversion failed.
+  The totals include debt and cash only. They exclude securities.
 - Press `/` to search payees, memos, categories, securities or references.
   Date filters include both endpoints and use the entered date. Click
   column headings to sort. Amount sorting compares the displayed currencies'

@@ -1,4 +1,8 @@
 -- Private connection-local read adapter. All underlying amounts remain integers.
+CREATE TEMP VIEW exchange_rates AS
+SELECT id, from_currency, to_currency, quote_date, unpack(rate, rate_scale) rate,
+       unpack(manual_rate, manual_rate_scale) manual_rate FROM main.fx_quotes;
+
 CREATE TEMP VIEW register AS
 SELECT t.id, t.account_id, t.entered_date, t.posted_date, t.order_id,
        t.entity, t.type_code, p.name payee, x.name action, t.note, t.fi_note,

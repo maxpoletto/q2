@@ -1,5 +1,6 @@
 import {cashAt} from './reconciliation.mjs';
 import {amountText, isVisible} from './model.mjs';
+import {ratesAt, rounded, totals} from './money.mjs';
 
 const $ = id => document.getElementById(id);
 const types = {
@@ -25,11 +26,72 @@ function groupName(account) {
     return types[account.type] || account.type || 'Other';
 }
 
+function summary(result) {
+    const block = document.createElement('div');
+    block.className = 'subtotal';
+    for (const [currency,text] of result.lines) {
+        const amount = document.createElement('div');
+        amount.textContent = amountText(text,0) + ' ' + currency;
+        block.append(amount);
+    }
+    if (result.incomplete) {
+        const marker = document.createElement('small');
+        marker.className = 'attention';
+        marker.textContent = 'Incomplete';
+        block.append(marker);
+    }
+    return block;
+}
+
+function breakdown(result, target, day) {
+    const root = $('breakdown');
+    root.replaceChildren();
+    function line(text, tag = 'p') {
+        const row = document.createElement(tag);
+        row.textContent = text;
+        root.append(row);
+    }
+    line('Balances through ' + day, 'strong');
+    for (const {currency,text,rate} of result.details) {
+        line(amountText(text,0) + ' ' + currency);
+        if (!target || currency === target || !text) continue;
+        if (!rate || rate.conflict) {
+            line((rate ? 'Conflicting rates' : 'No rate') + ' · Excluded from ' + target + ' total', 'small');
+        } else {
+            line('1 ' + currency + ' = ' + rounded(rate.value,8) + ' ' + target +
+                (rate.via ? ' via ' + rate.via : '') + ' · ' + rate.source + ' · ' + rate.day, 'small');
+        }
+    }
+    if (result.missing.length) {
+        line('Missing balances', 'strong');
+        for (const account of result.missing) line(account.name || 'Unnamed account');
+    }
+}
+
 export function accountList(model, data, filters, refresh) {
     const today = new Date();
     const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
         .map(n => String(n).padStart(2, '0')).join('-');
     const balances = cashAt(data, day);
+    const reporting = $('reporting');
+    const currencies = new Set([...model.accounts.values()].map(a => a.currency).filter(Boolean));
+    for (const [,from,to] of data.quotes.rows) {
+        if (from && to) { currencies.add(from); currencies.add(to); }
+    }
+    for (const code of [...currencies].sort()) reporting.add(new Option(code, code));
+    reporting.value = preference('q2.currency', '');
+    const rates = ratesAt(data.quotes.rows, day);
+    const sum = accounts => totals(accounts,balances,reporting.value,rates);
+    $('totals-settings').onclick = () => $('totals').showModal();
+    $('totals').querySelector('button').onclick = () => $('totals').close();
+    reporting.onchange = () => {
+        remember('q2.currency', reporting.value);
+        render(false);
+    };
+    $('include-all').onclick = () => {
+        $('closed').checked = $('inactive').checked = true;
+        render();
+    };
     const accountIndex = data.positions.columns.indexOf('account_id');
     const investments = new Set(data.positions.rows.map(row => row[accountIndex]));
     let folded = new Set(preference('q2.folded', []));
@@ -41,7 +103,7 @@ export function accountList(model, data, filters, refresh) {
     };
     $('show').onclick = () => toggle(true);
     $('hide').onclick = () => toggle(false);
-    function choose(account) {
+    function choose(account, update = true) {
         filters.account = account?.id;
         $('title').textContent = account?.name || 'Register';
         $('all').setAttribute('aria-pressed', String(!account));
@@ -51,8 +113,7 @@ export function accountList(model, data, filters, refresh) {
         for (const header of $('groups').querySelectorAll('.disclosure')) {
             header.classList.toggle('contains-selection', header.nextElementSibling.contains(selected()));
         }
-        if ($('workspace').classList.contains('drawer')) toggle(false);
-        refresh();
+        if (update) refresh();
     }
     function disclose(header, open) {
         const name = header.dataset.group;
@@ -68,12 +129,21 @@ export function accountList(model, data, filters, refresh) {
         button.scrollIntoView({block:'nearest'});
         return button;
     }
-    function render() {
+    function select(account) {
+        if ($('workspace').classList.contains('drawer')) toggle(false);
+        choose(account);
+    }
+    function render(update = true) {
         filters.closed = $('closed').checked;
         filters.inactive = $('inactive').checked;
         $('groups').replaceChildren();
         const groups = new Map();
         const accounts = [...model.accounts.values()].filter(a => isVisible(a, filters));
+        const all = sum(accounts);
+        $('grand').replaceChildren('Cash',summary(all));
+        $('grand').hidden = !accounts.length;
+        breakdown(all,reporting.value,day);
+        $('include-all').disabled = filters.closed && filters.inactive;
         accounts.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
         for (const account of accounts) {
             const name = groupName(account);
@@ -85,7 +155,9 @@ export function accountList(model, data, filters, refresh) {
             const header = document.createElement('button');
             header.className = 'disclosure';
             header.dataset.group = name;
-            header.textContent = name;
+            const label = document.createElement('div');
+            label.textContent = name;
+            header.append(label,summary(sum(group)));
             header.setAttribute('aria-expanded', String(!folded.has(name)));
             const members = document.createElement('div');
             members.hidden = folded.has(name);
@@ -125,15 +197,15 @@ export function accountList(model, data, filters, refresh) {
                 button.title += '\n' + (amount === '—' ? 'Balance unavailable' : amount + ' ' + currency.textContent)
                     + ' through ' + day;
                 button.append(label, balance);
-                button.onclick = () => choose(account);
+                button.onclick = () => select(account);
                 members.append(button);
             }
         }
         $('account-count').textContent = accounts.length;
         const selected = model.accounts.get(filters.account);
-        choose(isVisible(selected, filters) ? selected : null);
+        choose(isVisible(selected, filters) ? selected : null, update);
     }
-    $('all').onclick = () => choose(null);
+    $('all').onclick = () => select(null);
     $('closed').onchange = $('inactive').onchange = render;
     render();
     return {

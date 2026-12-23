@@ -63,6 +63,15 @@ keeps the selected transaction visible as the window changes size.
 The sidebar and reconciliation use the same dated cash history. The sidebar
 uses the local calendar day at load time and displays each balance in its
 account currency. Closed takes precedence when both status flags apply.
+Group and overall totals sum signed amounts by currency. The `quotes`
+rows give date, base, counter currency, rate and source. A positive manual
+rate takes precedence over a Quicken rate for its date. A zero manual
+field is unused. A unit of the base buys the quoted amount of the counter
+currency. The browser uses the latest applicable date through today and
+supports inverse and same-day cross rates. Conflicting quotes at equal
+priority block conversion. Integer ratios stay exact through summation
+and conversion. Round half to even once at the currency's display scale.
+The currency preference and folded groups use tab storage when available.
 
 `search.mjs` compiles field prefixes, quoted phrases and comparisons
 once per query. The account and date range filters also apply. Category

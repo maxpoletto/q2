@@ -1,3 +1,5 @@
+import {decimal} from './money.mjs';
+
 // Parse the query once per input change. Never evaluate user-supplied code or regexes.
 const fields = ['payee', 'category', 'account', 'date', 'amount'];
 
@@ -25,11 +27,6 @@ function dateTest(value, op) {
         throw new SyntaxError('Use a year or a valid date in M/D/YYYY or YYYY-MM-DD format.');
     }
     return row => Boolean(row.entered_date) && compare[op](row.entered_date, day);
-}
-
-function decimal(text) {
-    const [whole, fraction = ''] = text.split('.');
-    return [BigInt(whole + fraction), 10n ** BigInt(fraction.length)];
 }
 
 function amountTest(value, op) {
