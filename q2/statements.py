@@ -269,9 +269,10 @@ def ofx(root):
         source = {'INVSTMTRS':'INVACCTFROM','CCSTMTRS':'CCACCTFROM','STMTRS':'BANKACCTFROM'}[stmt.tag]
         bank = value(stmt,source+'/BROKERID') or value(stmt,source+'/BANKID') or value(root,'.//FI/ORG')
         s = section('QFX',value(stmt,'CURDEF'),bank,value(stmt,source+'/ACCTID'),portfolio)
-        group = stmt.find('INVTRANLIST' if portfolio else 'BANKTRANLIST')
-        if group is None:
-            raise ValueError('Missing OFX transaction list')
+        groups = stmt.findall('INVTRANLIST' if portfolio else 'BANKTRANLIST')
+        if len(groups)!=1:
+            raise ValueError('Expected one OFX transaction list per statement.')
+        group, = groups
         for j,node in enumerate(group,1):
             if node.tag in ('DTSTART','DTEND'):
                 s['start' if node.tag=='DTSTART' else 'end'] = ofx_date(node.text or '')

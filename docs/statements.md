@@ -25,3 +25,30 @@ It excludes DTDs and entity declarations.
   has zero net cash and retains the gross distribution and units. Investment
   totals are reported figures, subject to review of fees and withholding.
   The parser rejects unfamiliar investment events.
+
+## Review and posting
+
+`q2.statement_import.File` holds the input digest and parsed sections.
+A preview suggests a destination from a previous import of that statement
+account, a unique leader in same-day overlaps or a matching institution
+name. The user can select an account in the statement currency. A saved
+statement identity pointing elsewhere blocks posting. Account numbers
+are never written into the native account settings.
+
+Match candidates have the same signed amount in the chosen account within
+seven calendar days of a statement date, including posted and value dates.
+Investment quantities use the same security identifier and signed units.
+A previously seen ID can flag a conflict even outside the date window.
+Neither IDs nor scores automatically match anything. Repeated IDs and
+repeated same-day amounts require review. A ledger row can only be
+selected once per section. Investment sections are comparison-only.
+
+An immediate SQLite transaction checks the revision and recomputes a
+digest of the preview, including account and candidates. A batch is keyed
+by file digest, format and section number. Each approved source row maps
+to a download and an existing or newly posted transaction. Only additions
+change cash. Each batch payment becomes an entry of one cash transaction.
+Skipped rows leave an ordinal and source path in `import_findings`.
+Reopening the same bytes after confirmation shows a processed section,
+including after backup and restore. A different export triggers a fresh
+review. No changes to the native schema are needed.

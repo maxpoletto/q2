@@ -127,3 +127,41 @@ class StatementTests(unittest.TestCase):
             with self.assertRaises(ValueError) as error:
                 parse(bad)
             self.assertNotIn('PRIVATE',str(error.exception))
+
+    def test_camt_incomplete_or_unusual_details(self):
+        detail = """<TxDtls><Amt Ccy="EUR">2.30</Amt><AmtDtls>
+        <InstdAmt><Amt Ccy="USD">2.41</Amt></InstdAmt></AmtDtls></TxDtls>"""
+        batched = '<Btch><NbOfTxs>3</NbOfTxs></Btch>'+detail+'<TxDtls/>'
+        body = statement(booking(details=batched))
+        body = body.replace('<Bal>','<Bal><Tp><CdOrPrtry><Cd>OTHER</Cd></CdOrPrtry></Tp></Bal><Bal>')
+        a, = parse(xml(body.replace('CLBD','OPBD')))
+        self.assertEqual(len(a['issues']),3)
+        self.assertEqual(a['rows'][0]['parts'][0]['original'],'2.41')
+        with self.assertRaisesRegex(ValueError,'currency'):
+            parse(xml(body.replace('<Ccy>EUR','<Ccy>EUR1')))
+        with self.assertRaisesRegex(ValueError,'one card'):
+            parse(CARD.replace(b'trans2,,',b'trans2,second,'))
+
+    def test_ofx_structure_dates_and_security_catalog(self):
+        catalog = ('<SECINFO><SECID><UNIQUEID>TESTCUSIP<UNIQUEIDTYPE>CUSIP</SECID>'
+                   '<TICKER>TEST</SECINFO>')
+        security, = parse(sgml('<STATUS><CODE>0</STATUS>'+INV+catalog))
+        self.assertEqual(security['positions'][0]['ticker'],'TEST')
+        bank = BANK.replace('STMTRS','CCSTMTRS').replace('BANKACCTFROM','CCACCTFROM')
+        closing = '<LEDGERBAL><BALAMT>20</BALAMT><DTASOF>20010102</DTASOF></LEDGERBAL>'
+        card, = parse(('<OFX>'+bank.replace('</CCSTMTRS>',closing+'</CCSTMTRS>')+'</OFX>').encode())
+        self.assertEqual(card['closing'],'20')
+        for bad in ('<STATUS><CODE>1</STATUS>'+INV, INV.replace('20010101','20011132'),
+                    INV.replace('20010101','tomorrow'), INV.replace('INVTRANLIST','X'),
+                    INV.replace('STMTTRN','X'), INV.replace('REINVEST','BUYMF'),
+                    INV.replace('<TOTAL>','<INVALID!>')):
+            with self.assertRaises(ValueError):
+                parse(sgml(bad))
+        for bad in (sgml(INV).replace(b'DATA:OFXSGML',b'DATA:TXT'),
+                    sgml(INV).replace(b'</OFX>',b''),('<OFX>'+BANK.replace('STMTTRN','X')+'</OFX>').encode()):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
+    def test_reject_multiple_transaction_lists_in_one_response(self):
+        with self.assertRaisesRegex(ValueError,'transaction list'):
+            parse(('<OFX>'+BANK.replace('<BANKTRANLIST>','<BANKTRANLIST/><BANKTRANLIST>')+'</OFX>').encode())
