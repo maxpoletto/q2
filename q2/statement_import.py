@@ -1,10 +1,11 @@
 """Compare a local statement against one native register and apply reviewed decisions."""
 from collections import Counter, defaultdict
 from datetime import date
+from decimal import Decimal, localcontext
 from hashlib import sha256
 import json
 
-from . import edits, fixed, statements
+from . import edits, fixed, reconcile, statements
 
 MAX_MATCHES = 50000
 
@@ -23,14 +24,65 @@ def signature(row, securities):
     return ('cash',row['amount'])
 
 
+def identifiers(db):
+    keys = {}
+    for kind,value,key in db.execute('SELECT type,identifier,security_id FROM security_ids'):
+        previous = keys.setdefault((kind,value),key)
+        if previous!=key:
+            keys[kind,value] = None
+    return keys
+
+
+def compare(db, book, preview):
+    """Add advisory comparisons from the open ledger, separate from posting decisions."""
+    account = preview['account']
+    if account and 'closing_date' in preview:
+        cash = reconcile.latest(book.ledger,'cash_history','account_id',preview['closing_date'])
+        preview['ledger_closing'] = cash.get(account,{}).get('amount','0')
+    if not account or not preview['positions']:
+        return
+    day = preview.get('end') or max(p['date'] for p in preview['positions'])
+    history = reconcile.latest(book.ledger,'position_history','position_id',day)
+    ids = identifiers(db)
+    held = defaultdict(Decimal)
+    missing = {None}
+    register_only = set()
+    delta = defaultdict(Decimal)
+    with localcontext(prec=64):
+        for pid,row in history.items():
+            if row['account_id']!=account:
+                continue
+            security = int(book.positions[pid]['security_id'] or 0)
+            quantity = row['units']
+            if quantity is None and row['register_units'] is not None:
+                register_only.add(security)
+                quantity = row['register_units']
+            if quantity is None:
+                missing.add(security)
+            else:
+                held[security] += Decimal(quantity)
+        for row in preview['rows']:
+            if not row['matches'] and row.get('units') and row['date']<=day:
+                delta[ids.get((row['security_type'],row['security']))] += Decimal(row['units'])
+        positions = []
+        for position in preview['positions']:
+            security = ids.get((position['security_type'],position['security']))
+            projected = held[security]+delta[security]
+            positions.append(dict(position,
+                register_only=security in register_only,
+                ledger=None if security in missing else format(held[security],'f'),
+                projected=None if security in missing else format(projected,'f'),
+                agrees=security not in missing and projected==Decimal(position['units'])))
+        preview['positions'] = positions
+
+
 def candidates(db, section, money, units):
     """Index a narrow slice of the ledger by signed amount or security and units."""
     rows = section['rows']
     result = [[] for _ in rows]
     if not rows:
         return result
-    securities = {(t,v):key for t,v,key in db.execute(
-        'SELECT type,identifier,security_id FROM security_ids')}
+    securities = identifiers(db)
     by_day = defaultdict(list)
     for i,row in enumerate(rows):
         key = signature(row,securities)

@@ -33,16 +33,27 @@ function read(file) {
         reader.readAsDataURL(file);
     });
 }
-function addedTotal(p) {
-    const digits = Math.max(places(p.currency), ...p.rows.map(r=>r.amount.split('.')[1]?.length || 0));
+function sum(p, values) {
+    const digits = Math.max(places(p.currency), ...values.map(v=>v.split('.')[1]?.length || 0));
     const scale = 10n**BigInt(digits);
     let total = 0n;
-    for (const row of p.rows) {
-        if (row.choice!=='add') continue;
-        const [n,d] = decimal(row.amount);
+    for (const value of values) {
+        const [n,d] = decimal(value);
         total += n*(scale/d);
     }
-    return amountText(rounded([total,scale],digits),0)+' '+p.currency;
+    return {total,scale,text:amountText(rounded([total,scale],digits),0)+' '+p.currency};
+}
+function addedTotal(p) {
+    return sum(p,p.rows.filter(r=>r.choice==='add').map(r=>r.amount)).text;
+}
+function closing(p) {
+    const movements = p.rows.filter(r=>r.choice==='add' && r.date<=p.closing_date).map(r=>r.amount);
+    const projected = sum(p,[p.ledger_closing,...movements]);
+    const [n,d] = decimal(p.closing);
+    return projected.total*d===n*projected.scale
+        ? el('p','Projected closing balance agrees with the statement on '+p.closing_date+'.','credit')
+        : el('p','Projected closing cash on '+p.closing_date+' is '+projected.text+
+            '. The statement reports '+amountText(p.closing)+' '+p.currency+'. Check possible overlaps.','attention');
 }
 function description(row) {
     const cell = el('td');
@@ -89,11 +100,20 @@ function comparison(model,row, account) {
 }
 function positions(p) {
     const info = el('details',null,'statement-positions');
-    info.append(el('summary','Reported holdings · '+p.positions.length));
+    const count = p.positions.filter(pos=>pos.agrees).length;
+    const label = p.account ? count+' of '+p.positions.length+' projected quantities agree' : p.positions.length;
+    info.append(el('summary','Reported holdings · '+label));
+    if (p.account) info.append(el('p','Projection adds movements without a register candidate to Q2 units. '+
+        'It assumes each candidate is already recorded.'));
     for (const pos of p.positions) {
         const text = [pos.ticker || pos.security,pos.units+' units',pos.price && 'at '+pos.price,
             pos.market_value && amountText(pos.market_value)+' '+p.currency,pos.date].filter(Boolean);
-        info.append(el('div',text.join(' · ')));
+        if (p.account) {
+            if (pos.projected==null) text.push('Comparison unavailable');
+            else text.push('Q2 '+pos.ledger+(pos.register_only ? ' (register only)' : ''),
+                'Projected '+pos.projected,pos.agrees ? 'Agrees' : 'Differs');
+        }
+        info.append(el('div',text.join(' · '),p.account && !pos.agrees ? 'attention' : ''));
     }
     if (p.available_cash) info.append(el('div','Available cash '+p.available_cash+' '+p.currency));
     return info;
@@ -249,6 +269,7 @@ export function statementImport(model,request,reopen) {
             el('strong','Net change '+addedTotal(p)),
             el('p','New transactions are uncategorized. Matches keep the existing entries and notes. '+
                 'Confirming records this section as processed, including skipped rows.'));
+        if (p.ledger_closing!=null) content.append(closing(p));
         actions.replaceChildren(cancel(),button('Back',review),button('Confirm import',commit,'primary'));
     }
     function commit() {

@@ -230,13 +230,17 @@ async function run(browser, mode) {
                 amount + '</TRNAMT><NAME>' + name + '</NAME></STMTTRN>';
             const file = '<OFX><STMTRS><CURDEF>EUR</CURDEF><BANKTRANLIST>' +
                 txn('-0.30','Shop') + txn('-1.20','&lt;b&gt;Café&lt;/b&gt;') +
-                '</BANKTRANLIST></STMTRS></OFX>';
+                '</BANKTRANLIST><LEDGERBAL><BALAMT>-23.5</BALAMT><DTASOF>20010102</DTASOF></LEDGERBAL></STMTRS></OFX>';
             await select('Bad file');
             await dialog.getByText(/CSV headers/).waitFor();
             await key('Escape');
-            const inv = '<INVSTMTRS><CURDEF>USD</CURDEF><INVTRANLIST></INVTRANLIST></INVSTMTRS>';
+            const inv = '<INVSTMTRS><CURDEF>USD</CURDEF><INVTRANLIST></INVTRANLIST>'+
+                '<INVPOSLIST><POSMF><INVPOS><SECID><UNIQUEID>TEST</UNIQUEID></SECID>'+
+                '<UNITS>42.2</UNITS><DTPRICEASOF>20010103</DTPRICEASOF></INVPOS></POSMF></INVPOSLIST></INVSTMTRS>';
             await select('<OFX>'+inv+inv+'</OFX>');
             await dialog.getByText(/Preview only/).waitFor();
+            await dialog.getByText(/Reported holdings/).click();
+            await dialog.getByText(/42.2 units/).waitFor();
             await page.selectOption('#statement-section','1');
             await page.waitForFunction(() => document.querySelector('#statement-section').disabled===false);
             assert.equal(await button('Review changes').count(),0);
@@ -261,6 +265,7 @@ async function run(browser, mode) {
             await dialog.locator('tbody select').first().selectOption('1');
             await review.click();
             await dialog.getByText(/1 addition/).first().waitFor();
+            await dialog.getByText(/Projected closing balance agrees/).waitFor();
             await button('Back').click();
             await review.click();
             await button('Confirm import').click();

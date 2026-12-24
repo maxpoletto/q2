@@ -259,6 +259,10 @@ Use **Import** above the account list, then choose a local file up to 5 MiB.
 Q2 reads CAMT.053 XML, Viseca merchant CSV and bank or card QFX/OFX.
 Investment QFX files support preview only. Choose each statement in a
 multi-account file separately to inspect events and reported holdings.
+Expand **Reported holdings** to see how the quantities would compare if
+every event with a candidate were already recorded. **Register only**
+means the quantity comes from transactions because lot units are unavailable.
+This comparison does not create lots, trades or cash adjustments.
 
 1. Check the **Destination account** after selecting the file. Q2 explains
    its suggestion. Only accounts in the statement currency are listed.
@@ -269,7 +273,9 @@ multi-account file separately to inspect events and reported holdings.
    Expand source details, categories or splits to compare. **Match** links a
    download without changing the existing transaction. **Skip** leaves the
    row out. Use **Add** for a distinct purchase, even an identical one.
-3. Choose **Review changes** and check the totals. **Confirm import** saves
+3. Choose **Review changes** and check the totals. When a closing balance is
+   available, Q2 compares it with projected cash on that date. Check any
+   difference before proceeding. **Confirm import** saves
    that section in one operation. Cancel or press Esc before confirming to
    leave the file unchanged. New cash transactions are uncategorized.
    A CAMT batch appears once, with a split for each itemized payment.

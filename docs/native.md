@@ -91,6 +91,11 @@ symbols receive security IDs without any source record, position or cash
 movement. The market service rechecks the file identity, schema and UUID
 in a fresh SQLite transaction for each request.
 
+Versions 3 and 4 support [statement imports](statements.md) using the
+existing batch, download and transaction tables. The same revision
+guards settings changes and statement confirmations. A confirmation
+also rebuilds the register before committing.
+
 ## Version 4
 
 `reviews.sql` adds `reviewed_transfers`, keyed by the imported

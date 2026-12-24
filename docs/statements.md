@@ -59,3 +59,18 @@ and transfer details. It calculates net additions in integer ticks and
 submits only the review key, revision, section, account, session and
 decisions. Receipt links reload the register at the affected account
 or transaction.
+
+## Balance comparisons
+
+The preview reads cash at the statement closing date. The browser adds
+only proposed new movements through that date and compares the result
+with the reported balance, retaining full precision. This check is
+advisory. A discrepancy within the statement's own balance arithmetic
+blocks posting.
+
+The investment comparison uses the latest Q2 units by position through
+the end of the statement. It labels a fallback to register quantities
+when lot units are missing. It sums positions by security and adds only
+unit movements without a candidate. Missing or ambiguous identifiers
+leave the comparison unavailable. A matching quantity depends on those
+candidate assumptions. It does not establish cash, tax lots or cost basis.

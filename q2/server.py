@@ -230,6 +230,7 @@ class RegisterServer(ThreadingHTTPServer):
                 index,account = request['index'],request['account']
             with history.connect(*self.market.store) as db:
                 result = file.preview(db,index,account)
+                statement_import.compare(db,self.market,result)
             if type(request['revision']) is not int or result['revision']!=request['revision']:
                 raise edits.Conflict
             if action=='open':

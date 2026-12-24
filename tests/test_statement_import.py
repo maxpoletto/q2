@@ -152,3 +152,46 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(bool(self.inspect(f,'3')['rows'][0]['matches']),expected)
         with patch.object(statement_import,'MAX_MATCHES',0),self.assertRaisesRegex(ValueError,'Too many'):
             self.inspect(camt(booking('15','DBIT')),'1')
+
+    def test_compare_reported_positions_and_cash_without_changing_review(self):
+        book = load(self.path).market
+        camt_file = camt(booking(),closing='12.3')
+        with history.connect(*self.store,write=True) as db:
+            db.execute("""INSERT INTO security_ids(security_id,type,identifier)
+                       SELECT security_id,'CUSIP','TESTCUSIP' FROM positions WHERE id=1""")
+        with history.connect(*self.store) as db:
+            cash = camt_file.preview(db,0,'1')
+            statement_import.compare(db,book,cash)
+            self.assertEqual(cash['ledger_closing'],'-22.3')
+            f = statement_import.File(sgml(INV.replace('42.2','1.13345678')))
+            p = f.preview(db,0,'3')
+            key = p['key']
+            statement_import.compare(db,book,p)
+            pos, = p['positions']
+            self.assertEqual(pos['ledger'],'0.12345678')
+            self.assertTrue(pos['agrees'])
+            self.assertEqual(pos['projected'],'1.13345678')
+            self.assertEqual(f.preview(db,0,'3')['key'],key)
+            p['rows'][0]['matches'] = [dict(id='5')]
+            statement_import.compare(db,book,p)
+            self.assertFalse(p['positions'][0]['agrees'])
+            self.assertEqual(p['positions'][0]['projected'],'0.12345678')
+            p = statement_import.File(sgml(INV.replace('TESTCUSIP','UNKNOWN'))).preview(db,0,'3')
+            statement_import.compare(db,book,p)
+            self.assertIsNone(p['positions'][0]['projected'])
+            book.ledger['position_history']['rows'][0][3] = None
+            p = f.preview(db,0,'3')
+            statement_import.compare(db,book,p)
+            self.assertTrue(p['positions'][0]['register_only'])
+            self.assertTrue(p['positions'][0]['agrees'])
+            book.ledger['position_history']['rows'][0][5] = None
+            statement_import.compare(db,book,p)
+            self.assertIsNone(p['positions'][0]['projected'])
+            p['account'] = '1'
+            statement_import.compare(db,book,p)
+            self.assertEqual(p['positions'][0]['ledger'],'0')
+        with history.connect(*self.store,write=True) as db:
+            db.execute("INSERT INTO securities(name) VALUES('Another fund')")
+            db.execute("""INSERT INTO security_ids(security_id,type,identifier)
+                       SELECT max(id),'CUSIP','TESTCUSIP' FROM securities""")
+            self.assertIsNone(statement_import.identifiers(db)['CUSIP','TESTCUSIP'])
