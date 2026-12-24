@@ -52,3 +52,10 @@ Skipped rows leave an ordinal and source path in `import_findings`.
 Reopening the same bytes after confirmation shows a processed section,
 including after backup and restore. A different export triggers a fresh
 review. No changes to the native schema are needed.
+
+The register's Import button opens the local file picker before asking
+for a destination. The browser uses the existing register model for split
+and transfer details. It calculates net additions in integer ticks and
+submits only the review key, revision, section, account, session and
+decisions. Receipt links reload the register at the affected account
+or transaction.

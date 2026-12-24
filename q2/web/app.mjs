@@ -2,6 +2,7 @@ import { reconciliation } from './reconciliation.mjs';
 import { buildModel, applyLinks, applySettings, amountText, balanceText, matches } from './model.mjs';
 import { balanceDetails } from './details.mjs';
 import { transferEditor } from './transfers.mjs';
+import { statementImport } from './statements.mjs';
 import { compileQuery } from './search.mjs';
 import { accountList } from './accounts.mjs';
 import { marketView } from './market.mjs';
@@ -45,10 +46,17 @@ async function fetchSnapshot() {
         if (!result.ok) throw new Error('Could not save. Check the file and restart Q2.');
         return result.json();
     }
-    return {data:await response.json(),save};
+    function reopen(target) {
+        // Carry only the native destination through this tab's refresh.
+        let saved = false;
+        try { saved = sessionStorage.getItem(key)===token; } catch { /* Storage blocked */ }
+        history.replaceState(target,'',saved ? '/' : '/#'+token);
+        location.reload();
+    }
+    return {data:await response.json(),save,reopen};
 }
 
-async function register(model, data, save) {
+async function register(model, data, save, reopen, target) {
     const rows = Array.from(model.register.values(), (row, index) => [
         row.id, model.register.size - index, row.title, row.category,
         row.account?.name || 'Unknown account', row.rank, 0,
@@ -191,11 +199,25 @@ async function register(model, data, save) {
     const show = navigation(table, model, {sidebar, clearSearch, transfer});
     const review = reconciliation(data, model, show);
     marketView(model, queryMarket, sidebar, review, data.settings?.version >= 3 ? edit : null);
+    if (data.settings?.version >= 3) {
+        statementImport(model,(action,fields) => save(action,fields,
+            action==='cancel' ? undefined : data.settings.revision,'/statement'),reopen);
+        if (target?.file===data.settings.uuid && model.accounts.has(target.account)) {
+            const account = model.accounts.get(target.account);
+            const state = sidebar.state();
+            sidebar.apply({...state,account:account.id,closed:state.closed || !!account.closed,
+                inactive:state.inactive || account.active===0});
+            sidebar.reveal();
+            if (target.id) show(target.id);
+        }
+    }
 }
 
 try {
-    const {data,save} = await fetchSnapshot();
-    if (data) await register(buildModel(data), data, save);
+    const target = history.state;
+    const {data,save,reopen} = await fetchSnapshot();
+    if (data) await register(buildModel(data), data, save,
+        fields=>reopen({...fields,file:data.settings.uuid}),target);
     else {
         $('welcome').hidden = false;
         for (const id of ['filters', 'register', 'accounts', 'checks', 'reconcile', 'show','markets']) $(id).hidden = true;

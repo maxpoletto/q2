@@ -80,7 +80,7 @@ if sys.argv[1] == 'large':
     INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZCATEGORYTAG)
     SELECT Z_PK,Z_PK,ZAMOUNT,6 FROM ZTRANSACTION WHERE Z_PK>=1000;
     """
-if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history','reviews','v3'):
+if sys.argv[1] in ('native', 'blank', 'edits','market','cached','history','reviews','v3','statements'):
     import signal
     signal.signal(signal.SIGTERM, lambda *_:sys.exit())
     with TemporaryDirectory() as folder:
@@ -216,7 +216,63 @@ async function run(browser, mode) {
         const focusedId = () => page.evaluate(() => document.activeElement.dataset.id);
         const posting = id => rows.filter({has:page.locator('button[data-id="' + id + '"]')});
         const balance = id => posting(id).locator('td[data-column=balance]');
-        if (mode === 'running') {
+        if (mode === 'statements') {
+            const dialog = page.locator('#statement');
+            const originalRows = await rows.count();
+            const select = async text => {
+                await button('Import').click();
+                await page.locator('#statement-file').setInputFiles({
+                    name:'sample.qfx',mimeType:'application/octet-stream',buffer:Buffer.from(text),
+                });
+                await dialog.waitFor();
+            };
+            const txn = (amount, name) => '<STMTTRN><DTPOSTED>20010101</DTPOSTED><TRNAMT>' +
+                amount + '</TRNAMT><NAME>' + name + '</NAME></STMTTRN>';
+            const file = '<OFX><STMTRS><CURDEF>EUR</CURDEF><BANKTRANLIST>' +
+                txn('-0.30','Shop') + txn('-1.20','&lt;b&gt;Café&lt;/b&gt;') +
+                '</BANKTRANLIST></STMTRS></OFX>';
+            await select('Bad file');
+            await dialog.getByText(/CSV headers/).waitFor();
+            await key('Escape');
+            const inv = '<INVSTMTRS><CURDEF>USD</CURDEF><INVTRANLIST></INVTRANLIST></INVSTMTRS>';
+            await select('<OFX>'+inv+inv+'</OFX>');
+            await dialog.getByText(/Preview only/).waitFor();
+            await page.selectOption('#statement-section','1');
+            await page.waitForFunction(() => document.querySelector('#statement-section').disabled===false);
+            assert.equal(await button('Review changes').count(),0);
+            await button('Cancel').click();
+            await select(file);
+            await dialog.getByText('<b>Café</b>').waitFor();
+            assert.equal(await page.inputValue('#statement-account'),'1');
+            assert.equal(await dialog.locator('tbody b').count(),0);
+            await page.selectOption('#statement-account','2');
+            await dialog.getByText(/No candidate/).first().waitFor();
+            await page.locator('#statement-account:enabled').waitFor();
+            await key('Escape');
+            assert.equal(await rows.count(),originalRows);
+            await select(file);
+            const review = button('Review changes');
+            await review.waitFor();
+            assert.ok(await review.isDisabled());
+            assert.ok(await dialog.locator('td:nth-child(4) div').first().evaluate(el=>el.scrollWidth<=el.clientWidth));
+            await dialog.getByText('2 entries').click();
+            await dialog.getByText('−0.10',{exact:false}).first().waitFor();
+            if (process.env.Q2_SCREENSHOTS) await page.screenshot({path:process.env.Q2_SCREENSHOTS+'/statement-preview.png'});
+            await dialog.locator('tbody select').first().selectOption('1');
+            await review.click();
+            await dialog.getByText(/1 addition/).first().waitFor();
+            await button('Back').click();
+            await review.click();
+            await button('Confirm import').click();
+            await dialog.getByText(/Import complete/).waitFor();
+            await button('View in register').click();
+            await page.locator('#register tbody').waitFor();
+            await rows.getByText('<b>Café</b>').waitFor();
+            await select(file);
+            await dialog.getByText(/Already processed/).waitFor();
+            assert.equal(await review.count(),0);
+            await key('Escape');
+        } else if (mode === 'running') {
             const heading = page.locator('th[data-column=balance]');
             const details = page.locator('#details');
             assert.equal(await heading.count(),1);
@@ -1107,7 +1163,7 @@ async function run(browser, mode) {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
         }
         assert.deepEqual(errors, []);
-        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, ['edits','reviews'].includes(mode) ? 2 : 1);
+        assert.equal(requests.filter(x => x.endsWith('/snapshot')).length, ['edits','reviews','statements'].includes(mode) ? 2 : 1);
         assert(requests.every(x => x.startsWith(new URL(url).origin + '/')));
         console.log('Passed', mode);
     } finally {
@@ -1122,7 +1178,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['checks','reviews','v3','running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['statements','checks','reviews','v3','running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

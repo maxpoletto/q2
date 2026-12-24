@@ -16,6 +16,8 @@
       <div class="brand">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M8 10h16m-16 6h16M8 22h9" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
         Q2
+        <button id="import-statement" class="outline" hidden>Import</button>
+        <input id="statement-file" type="file" accept=".xml,.csv,.qfx,.ofx" hidden>
         <button class="cog" id="totals-settings" title="Totals settings" aria-label="Totals settings">⚙</button>
         <button id="hide" class="mobile" aria-label="Hide accounts">×</button>
       </div>
@@ -78,6 +80,14 @@
       <div id="register" tabindex="-1" aria-keyshortcuts="t"></div>
     </main>
   </div>
+  <dialog id="statement" class="settings" aria-labelledby="statement-title">
+    <div class="panel-header">
+      <h2 id="statement-title">Import statement</h2>
+      <button id="statement-close" aria-label="Close statement">×</button>
+    </div>
+    <section id="statement-content"></section>
+    <div id="statement-actions" class="form-actions"></div>
+  </dialog>
   <dialog id="transfer-editor" class="settings" aria-labelledby="transfer-title">
     <form autocomplete="off">
       <div class="panel-header">

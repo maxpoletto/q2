@@ -40,6 +40,7 @@ ASSETS = {
     "/market.mjs": ("market.mjs", "text/javascript"),
     "/chart.umd.js": ("chart.umd.js", "text/javascript"),
     "/transfers.mjs": ("transfers.mjs", "text/javascript"),
+    "/statements.mjs": ("statements.mjs", "text/javascript"),
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

@@ -399,3 +399,35 @@ dd { text-align: right; white-space: pre-line; }
     #results summary { grid-template-columns: 12px 1fr; }
     #results strong { grid-column: 2; }
 }
+
+#import-statement { margin-left: auto; color: var(--primary); height: 33px; font-weight: 600; }
+#import-statement:not([hidden]) ~ #totals-settings { margin-left: 0; }
+#statement { width: min(1060px,96%); max-height: 94dvh; }
+#statement[open] { display: flex; flex-direction: column; }
+#statement-content { gap: 10px; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+#statement-content > * { flex-shrink: 0; }
+#statement-content .statement-rows { overflow: auto; min-height: 150px; flex-shrink: 1; }
+.statement-controls { display: grid; grid-template-columns: 1fr 1.5fr; gap: 14px; }
+.statement-controls label { min-width: 0; }
+#statement p { font-size: 13px; }
+#statement-actions { padding: 14px 22px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+#statement-filter { margin-right: auto; width: auto; font-size: 13px; }
+.statement-rows table { min-width: 740px; }
+.statement-rows th:first-child { width: 110px; }
+.statement-rows th:nth-child(3) { width: 120px; text-align: right; }
+.statement-rows th:nth-child(5) { width: 150px; }
+.statement-rows td { padding: 10px 12px; vertical-align: top; }
+.statement-rows td, .statement-rows td small { white-space: normal; overflow-wrap: anywhere; }
+.statement-rows td:nth-child(3) { text-align: right; font-weight: 600; }
+.statement-rows small { display: block; font-size: 12px; }
+.statement-rows .undecided { background: #fffaee; }
+.statement-rows summary { cursor: pointer; font-size: 12px; color: var(--primary); }
+.statement-rows details { margin-top: 4px; }
+.statement-rows .link { display: block; padding: 8px 0; text-align: left; }
+.statement-positions { background: var(--panel); padding: 12px; }
+.statement-positions summary { font-size: 14px; font-weight: 600; }
+@media (max-width: 660px) {
+    .statement-controls { grid-template-columns: minmax(0,1fr); gap: 6px; }
+    #statement-content, #statement-actions { padding: 10px; }
+    #statement-filter { max-width: 48%; }
+}

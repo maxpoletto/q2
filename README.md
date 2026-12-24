@@ -248,9 +248,38 @@ outside Q2's scope, so retain it too.
   Expand a comparison to inspect the movements behind it. This check is
   read-only. It leaves cleared and reconciled statuses unchanged.
 
-The register loads once. External requests require a manual lookup, a
+The register reloads after a confirmed import. External requests require a manual lookup, a
 refresh or enabling market updates. See the [local server
 design](docs/launcher.md) and [snapshot format](docs/snapshot.md) for details.
+
+## Import a statement
+
+Open a version 3 or 4 Q2 file with an existing destination account.
+Use **Import** above the account list, then choose a local file up to 5 MiB.
+Q2 reads CAMT.053 XML, Viseca merchant CSV and bank or card QFX/OFX.
+Investment QFX files support preview only. Choose each statement in a
+multi-account file separately to inspect events and reported holdings.
+
+1. Check the **Destination account** after selecting the file. Q2 explains
+   its suggestion. Only accounts in the statement currency are listed.
+   A previous confirmed import can identify the account on later exports.
+2. Use **Needs review** to see unresolved rows. Q2 suggests **Add** when
+   it sees no duplicate clues. Check the other rows too. Candidate detection
+   can miss a payment recorded on a different date or for a different amount.
+   Expand source details, categories or splits to compare. **Match** links a
+   download without changing the existing transaction. **Skip** leaves the
+   row out. Use **Add** for a distinct purchase, even an identical one.
+3. Choose **Review changes** and check the totals. **Confirm import** saves
+   that section in one operation. Cancel or press Esc before confirming to
+   leave the file unchanged. New cash transactions are uncategorized.
+   A CAMT batch appears once, with a split for each itemized payment.
+4. Use the receipt to open an affected row or return to the account.
+   The exact same file and section cannot be confirmed twice, including
+   skipped rows. A different export requires a new review.
+
+The [statement importer](docs/statements.md) checks signed amounts,
+statement balances and batch totals. It does not send statements to
+external services. General CSV configuration and MT940 are unsupported.
 
 ## Optional daily security prices
 
@@ -459,7 +488,8 @@ ORDER BY entered_date, order_id, id;
 - This targets the observed Mac schema. Encrypted backups, Windows files,
   databases over 512 MiB and snapshots with pending journals are unsupported.
   The projection omits attachments, reports, schedules, app settings and
-  online banking configuration. It does not import MT940 or CAMT.053 statements.
+  online banking configuration. [Statement imports](#import-a-statement)
+  run separately from Quicken migration.
 
 ## Tests
 
