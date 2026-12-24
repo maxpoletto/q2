@@ -217,6 +217,56 @@ class LocalServerTests(unittest.TestCase):
             native.create(path)
             self.assertEqual(save(2)[0].status,503)
 
+    def test_statement_session_is_private_revision_bound_and_atomic(self):
+        from base64 import b64encode
+        from q2 import native
+        from tests.test_statements import CARD
+
+        def post(action,auth=True,**args):
+            payload = json.dumps(dict(action=action,**args))
+            return self.request('/statement','POST',payload,Origin=self.origin,
+                                **(self.auth if auth else {}),**{'Content-Type':'application/json'})
+
+        self.assertEqual(post('open')[0].status,403)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'register.q2'
+            src = path.with_suffix('.quickenbackup')
+            src.write_bytes(sample().getvalue())
+            native.import_file(src,path)
+            self.start(server.RegisterServer(server.load(path),path))
+            start = self.request(**self.auth)[1]
+            opening = dict(content=b64encode(CARD).decode(),revision=0)
+            self.assertEqual(post('open',False,**opening)[0].status,403)
+            self.assertEqual(post('open',content='!')[0].status,400)
+            self.assertEqual(post('open',revision=0,content=42)[0].status,400)
+            self.assertEqual(post('open',revision=0,content='!!!')[0].status,400)
+            self.assertIn(b'CSV',post('open',revision=0,content='QkFE')[1])
+            self.assertEqual(post('other',session=[])[0].status,400)
+            for _ in range(5):
+                res,body = post('open',**opening)
+                self.assertEqual(res.status,200)
+            token = json.loads(body)['session']
+            self.assertEqual(post('cancel',session=token)[0].status,200)
+            fields = dict(session=token,index=0,account='1',revision=0)
+            self.assertEqual(post('preview',**fields)[0].status,400)
+            fields['session'] = json.loads(post('open',**opening)[1])['session']
+            self.assertEqual(post('other',**fields)[0].status,400)
+            self.assertEqual(post('preview',**fields,amount='0')[0].status,400)
+            p = json.loads(post('preview',**fields)[1])
+            self.assertEqual(post('confirm',**fields)[0].status,400)
+            fields.update(key=p['key'],choices=['add','add'])
+            self.assertEqual(post('confirm',**dict(fields,key='stale'))[0].status,409)
+            with patch('q2.server.compressed',side_effect=ValueError):
+                self.assertEqual(post('confirm',**fields)[0].status,400)
+            self.assertEqual(self.request(**self.auth)[1],start)
+            self.assertEqual(server.load(path)['settings']['revision'],0)
+            self.assertEqual(json.loads(post('confirm',**fields)[1])['added'],2)
+            after = json.loads(gzip.decompress(self.request(**self.auth)[1]))
+            self.assertEqual(after,server.load(path))
+            self.assertEqual(after['settings']['revision'],1)
+            self.assertEqual(post('open',**opening)[0].status,409)
+            self.assertEqual(post('confirm',**fields)[0].status,400)
+
     def test_asset_error_does_not_log_paths(self):
         with patch.object(server, 'WEB', Path('/nonexistent/q2/assets')), \
              redirect_stderr(StringIO()) as errors:

@@ -178,13 +178,17 @@ def open_source(path):
 
 def load(path, references=None):
     with open_source(path) as (db, observations, kind):
-        if references:
-            observations.extend(evidence.report(references))
-        data = snapshot(db, observations)
+        extra = list(evidence.report(references)) if references else []
         if kind == 'native':
-            data['settings'] = native.settings(db)
-            data.market.rates = data['settings']['rates']
-            if data['settings']['version'] >= 3:
-                file = Path(path).resolve()
-                data.market.store = file,file.stat(),data['settings']['uuid']
-        return data
+            return native_snapshot(db,observations,extra,Path(path).resolve())
+        return snapshot(db,observations+extra)
+
+
+def native_snapshot(db, observations, extra, file):
+    data = snapshot(db,observations+extra)
+    data.references = extra
+    data['settings'] = native.settings(db)
+    data.market.rates = data['settings']['rates']
+    if data['settings']['version'] >= 3:
+        data.market.store = file,file.stat(),data['settings']['uuid']
+    return data

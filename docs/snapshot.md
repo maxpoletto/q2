@@ -11,6 +11,10 @@ financial values before sending data. The browser receives a complete
 snapshot and never opens SQLite. The snapshot includes positions, split
 events, [dated histories, observations and findings](reconciliation.md).
 
+Confirmed statement imports rebuild the same views inside the write
+transaction. The server keeps external comparison observations from
+`--references` in memory and includes them in each rebuilt snapshot.
+
 Each of `accounts`, `register`, `entries`, `lots` and `changes` contains a
 `columns` array and a `rows` array. The first field is the opened file's ID, unique
 within its table. All IDs are strings. Register rows arrive in descending

@@ -27,6 +27,14 @@ opened file and checks its filesystem identity. A lock serializes changes
 and publication of the revised snapshot. On revision conflicts the server
 refreshes the saved settings and returns 409. The tab can then reload.
 
+POST `/statement` requires the same authentication and accepts up to 7 MiB
+of JSON including the base64 file. The [statement importer](statements.md)
+accepts up to 5 MiB of decoded data. Up to four parsed files are kept in
+memory under random session keys. Canceling, confirming or closing the
+server discards a preview. Only confirmed imports write to a native file
+(version 3 or later). The server rebuilds the snapshot and valuations
+inside the SQLite transaction and publishes them after commit.
+
 POST `/market` requires the same headers and request limits. It serves
 the local [catalog, date ranges and valuations](market.md). The browser
 loads Chart.js 4.6.2 locally on demand. The vendored UMD bundle omits its

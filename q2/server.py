@@ -1,6 +1,7 @@
 """Serve one in-memory snapshot on a private loopback port."""
 
 import argparse
+from base64 import b64decode
 from datetime import date
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,9 +16,9 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 import webbrowser
 
-from . import commands, edits, fixed, rates
+from . import commands, edits, fixed, history, native, rates, statement_import
 from .quicken import BackupError
-from .snapshot import load
+from .snapshot import load, native_snapshot
 from .updates import Updates
 
 WEB = Path(__file__).with_name("web")
@@ -89,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_PUT = do_DELETE = do_OPTIONS = do_PATCH = unsupported
 
     def do_POST(self):
-        if self.path not in ('/settings','/market'):
+        if self.path not in ('/settings','/market','/statement'):
             return self.unsupported()
         if (not self.server.has_register or self.headers.get_all('Host') != [self.server.host] or
                 self.headers.get_all('Origin') != [self.server.origin] or not self.authenticated()):
@@ -101,11 +102,16 @@ class Handler(BaseHTTPRequestHandler):
             if len(lengths) != 1 or 'Transfer-Encoding' in self.headers:
                 raise ValueError
             size = int(lengths[0])
-            if not 0 < size <= 4096:
+            limit = 7*1024*1024 if self.path=='/statement' else 4096
+            if not 0 < size <= limit:
                 return self.send_error(413)
             request = json.loads(self.rfile.read(size).decode('utf-8'))
             if not isinstance(request,dict):
                 raise ValueError
+            if self.path=='/statement':
+                if not self.server.file or not self.server.market or not self.server.market.store:
+                    return self.send_error(403)
+                return self.json_response(self.server.statement(request))
             if self.path == '/market':
                 if not self.server.market:
                     return self.send_error(403)
@@ -173,6 +179,8 @@ class RegisterServer(ThreadingHTTPServer):
         self.has_register = data is not None
         self.snapshot = compressed(data)
         self.market = getattr(data, 'market', None)
+        self.references = getattr(data,'references',[])
+        self.statements = {}
         self.lock = Lock()
         settings = (data or {}).get('settings',{})
         self.file = path.resolve() if path and settings.get('version',0) >= 2 else None
@@ -192,6 +200,55 @@ class RegisterServer(ThreadingHTTPServer):
         if getattr(self,'updates',None):
             self.updates.close()
         super().server_close()
+
+    def statement(self, request):
+        with self.lock:
+            action = request.pop('action')
+            if action=='open':
+                if set(request)!={'content','revision'} or not isinstance(request['content'],str):
+                    raise ValueError
+                raw = b64decode(request['content'],validate=True)
+                try:
+                    file = statement_import.File(raw)
+                except ValueError as exc:
+                    return dict(error=str(exc))
+                token = secrets.token_urlsafe(24)
+                index,account = 0,None
+            else:
+                token = request.pop('session')
+                if not isinstance(token,str) or token not in self.statements:
+                    raise ValueError
+                file = self.statements[token]
+                if action=='cancel':
+                    del self.statements[token]
+                    return {}
+                if action=='confirm':
+                    return self.confirm_statement(token,file,request)
+                if action!='preview' or set(request)!={'revision','index','account'}:
+                    raise ValueError
+                index,account = request['index'],request['account']
+            with history.connect(*self.market.store) as db:
+                result = file.preview(db,index,account)
+            if type(request['revision']) is not int or result['revision']!=request['revision']:
+                raise edits.Conflict
+            if action=='open':
+                if len(self.statements)>=4:
+                    del self.statements[next(iter(self.statements))]
+                self.statements[token] = file
+            return dict(result,session=token)
+
+    def confirm_statement(self, token, file, fields):
+        if set(fields)!={'index','account','revision','key','choices'}:
+            raise ValueError
+        with history.connect(*self.market.store,write=True) as db:
+            receipt = file.confirm(db,**fields)
+            data = native_snapshot(db,native.register_views(db),self.references,self.file)
+            body = compressed(data)
+        self.snapshot = body
+        self.market = self.updates.book = data.market
+        self.updates.start = history.ordinal(self.market.start) if self.market.start else None
+        del self.statements[token]
+        return receipt
 
     def save(self, request):
         with self.lock:
