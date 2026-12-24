@@ -136,28 +136,20 @@ def migration_checks(db):
     return checks
 
 
-def unlinked_transfers(db, *, native=False):
-    """Read the original references and identify excluded opening balances."""
-    # Both source formats store exact zero numerically in their underlying
-    # tables. The native register views instead expose formatted amounts.
-    refs = "main.transfer_references" if native else "transfers"
-    for status, entry, transaction, payee, single_zero in db.execute(f"""
-        SELECT r.status, e.id, e.transaction_id, p.name,
-               t.entity='CashFlowTransaction' AND t.amount=0 AND e.amount=0
-               AND NOT EXISTS (SELECT 1 FROM main.entries other
-                               WHERE other.transaction_id=e.transaction_id AND other.id<>e.id)
-        FROM {refs} r JOIN main.entries e ON r.entry_id=e.id
-        LEFT JOIN main.transactions t ON t.id=e.transaction_id
+def opening_entries(db):
+    """Match the full payee or, if absent, the cash register's fallback title."""
+    return {entry for entry,title in db.execute("""
+        SELECT e.id, coalesce(nullif(p.name,''),
+            CASE WHEN t.entity='CashFlowTransaction' THEN coalesce(nullif(a.name,''),t.note) END) AS title
+        FROM main.entries e JOIN main.transactions t ON t.id=e.transaction_id
         LEFT JOIN main.payees p ON p.id=t.payee_id
-        WHERE r.status IN ('unresolved', 'account_only') ORDER BY e.id
-    """):
-        opening = (single_zero and isinstance(payee, str) and
-                   payee.strip().casefold() in ('opening balance', 'opening cash balance'))
-        yield status,entry,transaction,opening
+        LEFT JOIN main.actions a ON a.id=t.action_id
+        WHERE title LIKE '%opening%'
+    """) if title.strip().casefold() in ('opening balance','opening cash balance')}
 
 
 def migration_review(db):
-    """Separate zero opening references from findings without editing the source."""
+    """Separate opening balances from findings without editing the source."""
     def ids(query):
         return [str(row[0]) for row in db.execute(query)]
 
@@ -174,11 +166,15 @@ def migration_review(db):
                    in db.execute("PRAGMA foreign_key_check")],
         "other": ids("SELECT id FROM transactions EXCEPT SELECT id FROM register ORDER BY id"),
     }
-    openings = []
-    for status, entry, transaction, opening in unlinked_transfers(db):
-        if opening:
-            openings.append(str(entry))
-        else:
+    openings = opening_entries(db)
+    for status,entry,transaction in db.execute("""
+        SELECT r.status, e.id, e.transaction_id
+        FROM transfers r JOIN main.entries e ON r.entry_id=e.id
+        WHERE r.status IN ('paired','unresolved','account_only') ORDER BY e.id
+    """):
+        if status == 'paired':
+            openings.discard(entry)
+        elif entry not in openings:
             checks[status].append([str(entry), str(transaction)])
 
     for first, second, left, right, same_currency, same_account in db.execute("""
@@ -197,7 +193,7 @@ def migration_review(db):
         if same_currency and (left is None or right is None or
                               decimal_value(left) != decimal_value(right).copy_negate()):
             checks["unequal"].append([str(first), str(second)])
-    return checks, openings
+    return checks, [str(entry) for entry in sorted(openings)]
 
 
 def summary(db):

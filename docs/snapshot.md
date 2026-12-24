@@ -25,13 +25,13 @@ register independently.
 The `transfer_category` flag follows the imported internal Transfer category
 and its descendants regardless of display name. It does not imply a pair.
 
-`opening_balances` lists the entry IDs of unpaired references excluded
-from transfer review. The full payee must match “Opening Balance” or
-“Opening Cash Balance” after trimming and case folding. The cash flow
-transaction and its only entry must both have known, exactly zero amounts.
-The test uses the stored numbers before display rounding. It makes no
-assumptions about account identity or the order of transactions. The
-original reference, transfer status and account ID stay in `entries`.
+`opening_balances` lists entries whose full payee matches “Opening Balance”
+or “Opening Cash Balance” after trimming and case folding. For cash flows
+without a payee the same test applies to the action or, if absent, the memo
+used as the register title. This includes nonzero balances and splits.
+Reciprocal transfer links take precedence. The original reference, status
+and account ID stay in `entries`. The signed transaction amount still
+contributes once to the register. Entry total checks run independently.
 
 Investment type 7 maps to **Miscellaneous Expense**. The native register
 view supplies this label when an older import stored a null action.

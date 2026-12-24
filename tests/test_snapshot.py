@@ -103,16 +103,52 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual(db.execute("""SELECT count(*) FROM import_findings
                     WHERE code IN ('account_only','unresolved')""").fetchone()[0],2)
 
-    def test_opening_exclusion_is_narrow(self):
+    def test_opening_payee_is_decisive_even_for_nonzero_or_split_amounts(self):
         for change in [
-            "UPDATE ZUSERPAYEE SET ZNAME='Opening Balance adjustment' WHERE Z_PK=11",
-            "UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL WHERE Z_PK=110",
             "UPDATE ZTRANSACTION SET ZAMOUNT=NULL WHERE Z_PK=110",
             "UPDATE ZTRANSACTION SET ZAMOUNT=0.000001 WHERE Z_PK=110",
             "UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=NULL WHERE Z_PK=11",
             "UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=-0.000001 WHERE Z_PK=11",
             "UPDATE ZTRANSACTION SET Z_ENT=50 WHERE Z_PK=110",
-            "INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT) VALUES (13,110,0)",
+            "UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL,ZNOTE='Opening Balance' WHERE Z_PK=110",
+            """INSERT INTO ZCASHFLOWACTION (Z_PK,ZNAME) VALUES (91,'Opening Cash Balance');
+               UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL,ZACTION=91 WHERE Z_PK=110""",
+            "INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZTRANSFER) VALUES (13,110,0,'Savings')",
+        ]:
+            with self.subTest(change=change):
+                data = read(OPENINGS+change)
+                self.assertEqual(data['checks']['account_only'],[['5','103']])
+                self.assertIn('11',records(data,'opening_balances'))
+
+    def test_openings_keep_cash_and_are_independent_of_the_reference(self):
+        changes = OPENINGS+"""
+            UPDATE ZTRANSACTION SET ZAMOUNT=-123456.78 WHERE Z_PK=110;
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=-123456.78 WHERE Z_PK=11;
+            UPDATE ZTRANSACTION SET ZAMOUNT=25 WHERE Z_PK=111;
+            UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=25 WHERE Z_PK=12;
+            UPDATE ZTRANSACTION SET ZUSERPAYEE=11 WHERE Z_PK=100;
+        """
+        with TemporaryDirectory() as folder:
+            source = Path(folder)/'openings.quickenbackup'
+            source.write_bytes(sample(changes).getvalue())
+            export, book = source.with_suffix('.sqlite'),source.with_suffix('.q2')
+            with quicken.open_backup(source) as db:
+                quicken.export(db,export)
+            native.import_file(source,book)
+            for path in (source,export,book):
+                data = load(path)
+                self.assertEqual(len(data['checks']['account_only']),1)
+                self.assertEqual(len(data['checks']['unresolved']),1)
+                self.assertEqual(len(records(data,'opening_balances')),4)
+                running = data.market.query('register',day='2001-01-03')['running']
+                self.assertIn('-123454.08',{r['cash'] for r in running.values()})
+
+    def test_similar_labels_and_real_pairs_are_preserved(self):
+        for change in [
+            "UPDATE ZUSERPAYEE SET ZNAME='Opening Balance adjustment' WHERE Z_PK=11",
+            "UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL WHERE Z_PK=110",
+            "UPDATE ZTRANSACTION SET ZUSERPAYEE=NULL,ZNOTE='Reopening balance' WHERE Z_PK=110",
+            "UPDATE ZTRANSACTION SET ZUSERPAYEE=8,ZNOTE='Opening Balance' WHERE Z_PK=110",
         ]:
             with self.subTest(change=change):
                 data = read(OPENINGS+change)

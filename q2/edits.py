@@ -5,7 +5,7 @@ import re
 import sqlite3
 
 from . import native
-from .quicken import BackupError
+from .quicken import BackupError, opening_entries
 
 
 class Conflict(Exception):
@@ -50,7 +50,7 @@ def review(db, action, values):
     if action == 'reopen':
         result = db.execute('DELETE FROM reviewed_transfers WHERE entry_id=?',(key,))
     else:
-        if key not in native.reviewable(db):
+        if key not in native.unlinked_references(db) or key in opening_entries(db):
             raise ValueError('Expected an unlinked transfer reference')
         result = db.execute('INSERT OR IGNORE INTO reviewed_transfers VALUES(?)',(key,))
     if not result.rowcount:
@@ -75,7 +75,7 @@ def transfer(db, action, values, version):
         SELECT 1 FROM manual_transfers WHERE entry_id IN (?,?) OR other_entry_id IN (?,?)
     """, pair * 4).fetchone():
         raise ValueError('Both entries must be available')
-    if not native.compatible_pair(db,pair):
+    if not native.compatible_pair(db,pair) or opening_entries(db).intersection(pair):
         raise ValueError('Incompatible transfer legs')
     db.execute('INSERT INTO manual_transfers VALUES(?,?)', pair)
 

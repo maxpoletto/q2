@@ -135,6 +135,26 @@ class EditTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.save('review',entry=key)
 
+    def test_existing_decisions_on_nonzero_openings_do_not_invalidate_a_file(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("INSERT INTO payees(id,name) VALUES (99,'Opening Balance')")
+            db.execute('UPDATE transactions SET payee_id=99 WHERE id=4')
+            db.execute('INSERT INTO reviewed_transfers VALUES(6)')
+            db.execute('INSERT INTO manual_transfers VALUES(5,9)')
+            db.commit()
+        data = load(self.path)
+        self.assertEqual(data['checks']['account_only'],[])
+        self.assertEqual(data['checks']['unresolved'],[])
+        self.assertEqual(data['settings']['links'],[['5','9']])
+        self.assertEqual(data['settings']['reviewed'],['6'])
+        self.save('unlink',entry='5',other='9')
+        self.save('reopen',1,entry='6')
+        for fields in (dict(entry='5',other='9'),dict(entry='9',other='5')):
+            with self.assertRaises(ValueError):
+                self.save('link',2,**fields)
+        with self.assertRaises(ValueError):
+            self.save('review',2,entry='6')
+
     def test_v3_upgrade_keeps_prices_links_and_original(self):
         old = self.path.with_name('old.q2')
         src = self.path.with_suffix('.quickenbackup')

@@ -99,8 +99,10 @@ reference needs no link. Reopening removes that decision. Both actions
 use the settings revision and a single entry ID. The original reference,
 transaction, amounts and other legs of a split stay intact.
 
-The reader and editor share the same rule for excluding zero opening
-balances. Validation also rejects a review on a manually linked entry.
+The reader and editor exclude explicitly labeled opening balances from
+new reviews and transfer links regardless of amount. A saved review on
+an opening balance remains valid and stays out of the pending list.
+Validation rejects a review on a manually linked entry.
 Both sides of a proposed manual link must be free of reviews. The settings
 snapshot carries reviewed IDs separately from the original migration
 findings. The upgrade command adds the table to a verified copy, leaving

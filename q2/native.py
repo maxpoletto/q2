@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 from uuid import uuid4
 
-from .quicken import BackupError, unlinked_transfers
+from .quicken import BackupError
 
 APPLICATION_ID = int.from_bytes(b'Q2DB', 'big')
 VERSION = 4
@@ -68,12 +68,11 @@ def settings(db):
     return result
 
 
-def reviewable(db):
+def unlinked_references(db):
     """Manual links mask imported references until the user unlinks them."""
     linked = {key for pair in db.execute('SELECT entry_id,other_entry_id FROM manual_transfers')
               for key in pair}
-    return {key for _,key,_,opening in unlinked_transfers(db,native=True)
-            if not opening and key not in linked}
+    return {key for key, in db.execute('SELECT entry_id FROM transfer_references')} - linked
 
 
 def compatible_pair(db, pair):
@@ -117,7 +116,9 @@ def validate(db):
                 raise BackupError('Incompatible manual transfer')
     if version >= 4:
         reviewed = {key for key, in db.execute('SELECT entry_id FROM reviewed_transfers')}
-        if reviewed and not reviewed <= reviewable(db):
+        # Prior versions allowed reviews on nonzero opening balances.
+        # Retain those decisions even though the check no longer appears.
+        if reviewed and not reviewed <= unlinked_references(db):
             raise BackupError('Invalid transfer review')
 
 
