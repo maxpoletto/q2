@@ -57,6 +57,16 @@ if sys.argv[1] == 'navigation':
     """
 if sys.argv[1] == 'same':
     changes += OPENINGS + "UPDATE ZTRANSACTION SET ZACCOUNT=1 WHERE Z_PK=102;"
+if sys.argv[1] == 'checks':
+    changes += OPENINGS + """
+    UPDATE ZTRANSACTION SET ZAMOUNT=-50000 WHERE Z_PK=110;
+    UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZAMOUNT=-50000 WHERE Z_PK=11;
+    UPDATE ZCASHFLOWTRANSACTIONENTRY SET ZTRANSFER='Compte été' WHERE Z_PK=5;
+    INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT,ZNOTE)
+        VALUES (113,40,2,0,50,'Hidden reference'), (109,40,1,-60,-20,'Ordinary purchase');
+    INSERT INTO ZCASHFLOWTRANSACTIONENTRY (Z_PK,ZPARENT,ZAMOUNT,ZTRANSFER,ZCATEGORYTAG)
+        VALUES (13,113,50,'Compte été',NULL), (14,109,-20,NULL,6);
+    """
 if sys.argv[1] == 'running':
     changes += BASIC + WEEKEND + """
     INSERT INTO ZTRANSACTION (Z_PK,Z_ENT,ZACCOUNT,ZENTEREDDATE,ZAMOUNT)
@@ -485,7 +495,7 @@ async function run(browser, mode) {
             const count = async () => Number(await page.locator('#issues').textContent());
             const before = await count(), amount = await balance(4).innerText();
             await page.locator('#checks').click();
-            await check('Unresolved transfers').click();
+            await check('Unrecognized transfer references').click();
             assert.equal(await button('Mark reviewed').count(),2);
             assert.equal(await item('Unknown account').getByText('Find transfer').count(),0);
             await item('Unknown account').getByText('Mark reviewed').click();
@@ -498,7 +508,7 @@ async function run(browser, mode) {
             await details.getByText('No remaining items.').waitFor();
             assert.equal(await count(),before-2);
             await button('Back').click();
-            assert.equal(await check('Unresolved transfers').locator('.attention').count(),0);
+            assert.equal(await check('Unrecognized transfer references').locator('.attention').count(),0);
             await check('Reviewed transfers').click();
             assert.equal(await button('Reopen').count(),2);
             await item('−3.00 EUR').locator('button').first().click();
@@ -521,7 +531,7 @@ async function run(browser, mode) {
             await item('Unknown account').getByText('Reopen').click();
             await item('Unknown account').waitFor({state:'detached'});
             await key('Escape');
-            await check('Unresolved transfers').click();
+            await check('Unrecognized transfer references').click();
             assert.match(await details.innerText(),/Unknown account/);
             await button('Close').click();
             await posting(4).click();
@@ -556,7 +566,7 @@ async function run(browser, mode) {
             await button('Close').click();
             const before = Number(await page.locator('#issues').textContent());
             await page.locator('#checks').click();
-            await page.locator('#details .check').filter({hasText:'Account-only transfers'}).click();
+            await page.locator('#details .check').filter({hasText:'Account named, no linked transaction'}).click();
             assert.match(await page.locator('#details section').innerText(),/−4.00 EUR/);
             await button('Find transfer').click();
             await page.locator('#transfer-editor').waitFor();
@@ -568,7 +578,7 @@ async function run(browser, mode) {
             await page.locator('#details').getByText('No remaining items.').waitFor();
             assert.equal(Number(await page.locator('#issues').textContent()),before-1);
             await button('Back').click();
-            await page.locator('#details .check').filter({hasText:'Unresolved transfers'}).click();
+            await page.locator('#details .check').filter({hasText:'Unrecognized transfer references'}).click();
             await button('Find transfer').click();
             await page.locator('#transfer-editor').waitFor();
             assert.match(await page.locator('#transfer-origin').innerText(),/−3.00 EUR/);
@@ -658,13 +668,57 @@ async function run(browser, mode) {
             assert.match(await page.locator('#match-info').innerText(), /5.0100 USD.*2001-01-03/);
             assert.equal(await page.locator('#lookup-rate').isVisible(),false);
             assert.equal(requests.filter(x => x.endsWith('/settings')).length, 8);
+        } else if (mode === 'checks') {
+            const details = page.locator('#details');
+            await posting(109).click();
+            assert.match(await details.innerText(),/Travel/);
+            assert.equal(await button('Find transfer').count(),0);
+            await key('Escape');
+            assert.equal(await posting(110).locator('td[data-column=category]').innerText(),'Opening balance');
+            await posting(110).click();
+            assert.match(await details.innerText(),/Opening balance\s+−50,000.00/);
+            assert.doesNotMatch(await details.innerText(),/No linked transaction|Find transfer|Mark reviewed/);
+            await key('Escape');
+            await search.fill('cat:opening');
+            assert.equal(await rows.count(),2);
+            await search.clear();
+            await page.locator('#checks').click();
+            assert.match(await details.innerText(),/Transfer references/i);
+            const group = details.locator('.check').filter({hasText:'Account named, no linked transaction'});
+            assert.equal(await group.locator('.attention').innerText(),'2');
+            await group.click();
+            assert.match(await details.innerText(),/same account/);
+            await page.setViewportSize({width:375,height:440});
+            await details.evaluate(el=>{el.scrollTop=80;});
+            await details.locator('section').first().locator('button').first().click();
+            assert.equal(await currentId(),'103');
+            assert.match(await details.innerText(),/Account named, no linked transaction/);
+            await key('ArrowDown');
+            assert.match(await details.innerText(),/Hidden reference/);
+            assert.equal(await page.locator('#register tr[aria-current=true]').count(),0);
+            await key('k');
+            assert.match(await details.innerText(),/Hidden reference/);
+            await key('i');
+            assert.equal(await currentId(),'103');
+            await key('ArrowUp');
+            assert.equal(await currentId(),'103');
+            await key('End');
+            assert.match(await details.innerText(),/Hidden reference/);
+            await key('PageUp');
+            assert.equal(await currentId(),'103');
+            await key('Escape');
+            assert.equal(await details.locator('section').count(),2);
+            assert.equal(await details.evaluate(el=>el.scrollTop),80);
+            await button('Close').click();
+            await button('Compare balances').click();
+            assert.match(await page.locator('#reconciliation').innerText(),/cash.*units/i);
         } else if (mode === 'same') {
             await page.locator('#register button[data-id="110"]').click();
             await page.locator('#details section').getByText('Opening balance',{exact:true}).waitFor();
             assert.doesNotMatch(await page.locator('#details').innerText(),/No linked transaction|Find transfer/);
             await button('Close').click();
             await page.locator('#checks').click();
-            for (const name of ['Account-only transfers','Unresolved transfers']) {
+            for (const name of ['Account named, no linked transaction','Unrecognized transfer references']) {
                 const line = page.locator('#details .check').filter({hasText:name});
                 assert.equal(await line.locator('.attention').innerText(),'1');
             }
@@ -731,14 +785,14 @@ async function run(browser, mode) {
             await key('k');
             await key('Enter');
             assert.equal(await page.locator('#panel').isVisible(), false);
-            await button('Reconciliation').click();
+            await button('Compare balances').click();
             await page.locator('#as-of').fill('2001-01-01');
             await page.getByText('Accounts · 0', {exact:true}).waitFor();
         } else if (mode === 'native') {
             assert.equal(await rows.count(), 5);
             await search.fill('Station ticket');
             assert.equal(await rows.count(), 1);
-            await button('Reconciliation').click();
+            await button('Compare balances').click();
             const option = page.locator('#reference-date option[value="2000-12-31"]');
             assert.match(await option.textContent(), /1 difference/);
             await page.locator('#reference-date').selectOption('2000-12-31');
@@ -750,10 +804,10 @@ async function run(browser, mode) {
             await page.locator('#reconciliation .exact button[data-transaction]').first().click();
             await page.locator('#panel').getByText('Lot #1', {exact:true}).waitFor();
             await page.keyboard.press('Escape');
-            await button('Close reconciliation').click();
+            await button('Close balance comparison').click();
             assert.equal(await rows.count(), 1);
             await page.setViewportSize({width:375, height:760});
-            await button('Reconciliation').click();
+            await button('Compare balances').click();
             assert(await page.locator('#results').evaluate(el => el.scrollWidth <= el.clientWidth));
         } else if (mode === 'keyboard') {
             const focus = selector => page.locator(selector).evaluate(el => el === document.activeElement);
@@ -991,7 +1045,7 @@ async function run(browser, mode) {
             await key('ArrowDown');
             assert.equal(await currentId(), '100');
             await key('Escape');
-            await button('Reconciliation').click();
+            await button('Compare balances').click();
             await page.locator('#as-of').fill('2000-12-31');
             await page.getByText('No dated references at this cutoff.').waitFor();
             await page.locator('#reference-date').selectOption('2001-01-01');
@@ -1000,7 +1054,7 @@ async function run(browser, mode) {
             await page.locator('#reconciliation button[data-transaction="104"]').first().click();
             await page.locator('#panel').getByText('Lot #14').waitFor();
             await page.keyboard.press('Escape');
-            await button('Close reconciliation').click();
+            await button('Close balance comparison').click();
             await page.locator('#inactive').check();
             assert.match(await grand.innerText(), /Incomplete/);
             assert.match(await account(4).innerText(), /Inactive/);
@@ -1068,7 +1122,7 @@ async function run(browser, mode) {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     try {
         await testReload(browser);
-        for (const mode of ['reviews','v3','running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
+        for (const mode of ['checks','reviews','v3','running','history','market','cached','edits','same','navigation','keyboard','native','blank','small','empty','large']) await run(browser, mode);
     } finally {
         await browser.close();
     }

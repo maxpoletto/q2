@@ -67,7 +67,7 @@ python3 -m q2 data/main.q2
 
 The import prints a count of source records and findings to review. It
 preserves the recorded history, including discrepancies. Open **Migration
-checks** and **Reconciliation** before relying on balances. Quicken backups
+checks** and **Compare balances** before relying on balances. Quicken backups
 and reader exports remain read-only.
 
 To start empty, run `q2 create data/blank.q2`. An existing reader export
@@ -194,8 +194,15 @@ outside Q2's scope, so retain it too.
   Q2 reveals hidden accounts and clears conflicting filters as needed.
   **Back to source** restores the original view. An account name or a
   Transfer category alone does not identify the other transaction.
-- Use **Find transfer** directly under **Migration checks → Account-only
-  transfers** or **Unresolved transfers**, or open the transaction details.
+- Open **Migration checks → Transfer references** to inspect unlinked entries.
+  **Account named, no linked transaction** means Quicken recorded a name
+  matching one account, sometimes the source account itself. **Unrecognized
+  transfer references** means the reference identified neither an account
+  nor a corresponding transaction. Both are clues. Only link entries when
+  you recognize both sides of the same movement.
+- Use **Find transfer** from either list or from an entry with a transfer
+  reference or Transfer category. Ordinary expenses can still appear as
+  candidates when you start a search from the other side.
   For a split, the finder uses the amount of the selected entry.
   If Quicken names the source account, choose a different account to search.
   Closed accounts are available. Start within seven days, widen to 30 days or
@@ -228,14 +235,18 @@ outside Q2's scope, so retain it too.
   affected records. The badge counts findings, so one record can contribute
   to several checks. Review items highlight ambiguous source data.
   Consistency checks compare records inside the source.
+  When you open a transaction from a check, ↑ / ↓ and `i` / `k` move
+  within that check, regardless of register filters. Esc returns to the list.
   Q2 treats **Opening Balance** and **Opening Cash Balance** as starting
   amounts, including nonzero balances such as mortgage principal. These
-  entries stay in the register and skip transfer review. Existing links
-  and the original Quicken references are preserved.
-- Open **Reconciliation** to choose a cutoff. **Reference date** marks
-  dates with differences or conflicting evidence. Select one and expand
-  a comparison to inspect the movements behind it. Expand accounts and
-  securities for lot details.
+  entries stay in the register and skip transfer review. Search for
+  `cat:opening` to find them. Existing links and the original Quicken
+  references are preserved.
+- **Compare balances** checks Q2's cash, units and cost basis against dated
+  records from Quicken or a [report you supply](#reconcile-at-a-date).
+  Pick a **Reference date** to see what agrees or differs on that day.
+  Expand a comparison to inspect the movements behind it. This check is
+  read-only. It leaves cleared and reconciled statuses unchanged.
 
 The register loads once. External requests require a manual lookup, a
 refresh or enabling market updates. See the [local server

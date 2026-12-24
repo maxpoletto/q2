@@ -48,7 +48,7 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-6 4 3 6-8"/></svg>
           <span>Market data</span>
         </button>
-        <button id="reconcile" class="outline">Reconciliation</button>
+        <button id="reconcile" class="outline">Compare balances</button>
         <button id="checks" class="outline"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6q0 5-8 9-8-4-8-9V6zM8.5 12l2.5 2.5 5-5"/></svg>Migration checks<span id="issues"></span></button>
       </header>
       <section id="welcome" hidden>
@@ -188,8 +188,8 @@
   </dialog>
   <dialog id="reconciliation" aria-labelledby="recon-title">
     <div class="panel-header">
-      <h2 id="recon-title">Reconciliation</h2>
-      <button aria-label="Close reconciliation">×</button>
+      <h2 id="recon-title">Compare balances</h2>
+      <button aria-label="Close balance comparison">×</button>
     </div>
     <div class="cutoff">
       <label>Through <input id="as-of" type="date"></label>

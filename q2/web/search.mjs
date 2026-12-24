@@ -63,7 +63,8 @@ function term(token) {
     if (key === 'account') return row => normalize(row.account?.name || '').includes(value);
     if (key === 'category') {
         if (raw === 'split') return row => row.entries.length > 1;
-        return row => row.entries.some(e => normalize(e.category || '').includes(value));
+        return row => row.entries.some(e => normalize(e.category || '').includes(value)
+            || (e.opening_balance && 'opening balance'.includes(value)));
     }
     const op = value.match(/^(?:[<>]=?|=)/)?.[0] || '';
     const operand = value.slice(op.length);

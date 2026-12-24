@@ -119,6 +119,7 @@ export function buildModel(data) {
         row.ticker = ticker;
         row.subtitle = name || (row.note !== row.title && row.note) || row.fi_note || '';
         row.category = row.entries.length > 1 ? 'Split · ' + row.entries.length
+            : row.entries[0]?.opening_balance ? 'Opening balance'
             : row.entries[0]?.category?.replaceAll(':', ' › ') || 'Uncategorized';
     }
     applySettings(model, data.settings);
@@ -138,6 +139,7 @@ export function applyLinks(model,data) {
         const transaction = model.entries.get(other).transaction_id;
         model.overrides.set(entry,{...entry});
         entry.manual = other;
+        entry.opening_balance = false;
         entry.transfer_status = 'paired';
         entry.other_transaction_id = transaction;
         entry.other_account_id = model.register.get(transaction).account_id;

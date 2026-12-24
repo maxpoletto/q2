@@ -43,6 +43,10 @@ tax basis independently.
 
 ## Dated evidence
 
+**Compare balances** is the browser view of the dated comparisons made by
+`q2 reconcile`. It checks the reconstruction of the imported ledger. It
+does not clear transactions or mark a statement reconciled.
+
 The backup adapter extracts dated institution ledger balances, closing
 balances, available cash and position units, excluding deleted statements.
 Positions require a unique security identifier within an account. Unmapped

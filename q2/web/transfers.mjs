@@ -10,7 +10,8 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
     const row = model.register.get(source.transaction_id);
     const target = model.accounts.get(account);
     const matches = [];
-    if (!target || row.account_id === account || !source.amount || model.reviewed?.has(source.id)) return {matches};
+    if (!target || row.account_id === account || !source.amount ||
+        source.opening_balance || model.reviewed?.has(source.id)) return {matches};
     const from = row.currency, to = target.currency;
     const same = from === to;
     const day = row.entered_date;
@@ -24,7 +25,8 @@ export function candidates(model, source, account, quotes, days=7, tolerance=5) 
             : Infinity;
         if (distance > days) continue;
         for (const entry of partner.entries) {
-            if (entry.transfer_status === 'paired' || entry.amount == null || model.reviewed?.has(entry.id)) continue;
+            if (entry.transfer_status === 'paired' || entry.amount == null ||
+                entry.opening_balance || model.reviewed?.has(entry.id)) continue;
             const [a,b] = decimal(entry.amount);
             if (a*n >= 0n) continue;
             const gap = expected ? abs(a*expected[1] - expected[0]*b) : 0n;

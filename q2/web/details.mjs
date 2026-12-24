@@ -59,9 +59,11 @@ export function balanceDetails(parent, row) {
     }
 }
 
+const references = {
+    account_only: 'Account named, no linked transaction',
+    unresolved: 'Unrecognized transfer references',
+};
 const review = {
-    account_only: 'Account-only transfers',
-    unresolved: 'Unresolved transfers',
     same_account: 'Transfers within one account',
     unknown: 'Unknown investment action',
     no_position: 'Missing position',
@@ -93,9 +95,10 @@ export function inspector(model, highlight, restore, jump, transfer) {
         close.focus({preventScroll:true});
         body.scrollTop = view.scroll || 0;
     }
-    function push(heading, draw, transaction) {
-        if (stack.length) stack.at(-1).scroll = body.scrollTop;
-        stack.push({heading, draw, transaction});
+    function push(heading, draw, {transaction,check,replace} = {}) {
+        if (replace) stack.pop();
+        else if (stack.length) stack.at(-1).scroll = body.scrollTop;
+        stack.push({heading, draw, transaction, check});
         render();
     }
     function dismiss() {
@@ -119,6 +122,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
     function transactionLink(id) {
         const row = model.register.get(id);
         if (!row) return element('p', 'Transaction #' + id + ' is outside the register.');
+        stack.at(-1).check?.ids.add(id);
         const link = button('', () => show(id));
         link.append(element('span', row.title));
         link.append(element('small', [row.entered_date, row.account?.name, amountText(row.amount),
@@ -172,6 +176,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
     }
 
     function transferActions(group, entry) {
+        if (entry.opening_balance || !(entry.manual || unlinkedReference(entry) || entry.transfer_category)) return;
         const actions = element('div', null, 'transfer-links');
         const reviewed = model.reviewed.has(entry.id);
         if (reviewed) {
@@ -189,10 +194,12 @@ export function inspector(model, highlight, restore, jump, transfer) {
         if (actions.children.length) group.append(actions);
     }
 
-    function show(id) {
+    function show(id, replace = false) {
         const row = model.register.get(id);
         if (!row) return;
         push('Transaction', () => {
+            const origin = stack.at(-2);
+            if (origin?.check) body.append(element('p','From ' + origin.heading,'review-note'));
             body.append(element('h3', row.title, 'record-title'),
                 element('p', amountText(row.amount) + ' ' + (row.currency || ''), 'value'));
             const balance = element('div', null, 'running');
@@ -223,7 +230,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
                     split || entry.other_account_id ? recipient : category || 'Uncategorized';
                 fields(group, [
                     [title, amountText(entry.amount)],
-                    ['Category', category !== title ? category : null],
+                    [entry.opening_balance ? 'Quicken category' : 'Category', category !== title ? category : null],
                     ['Memo', entry.note],
                 ]);
                 const target = model.register.get(entry.other_transaction_id);
@@ -245,7 +252,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
                 } else if (entry.transfer_status === 'paired') {
                     group.append(element('small', 'Linked transaction outside the register'));
                 } else if (entry.transfer_status === 'account_only') {
-                    group.append(element('small', 'Account only · No linked transaction'));
+                    group.append(element('small', referenceNote(entry,row)));
                 } else if (entry.transfer_status === 'unresolved') {
                     fields(group, [['Unresolved reference', entry.transfer_ref || '—']]);
                 } else if (entry.transfer_category) {
@@ -266,7 +273,13 @@ export function inspector(model, highlight, restore, jump, transfer) {
                 ]);
                 body.append(group);
             }
-        }, id);
+        }, {transaction:id,replace});
+    }
+
+    function referenceNote(entry,row) {
+        return entry.other_account_id === row?.account_id
+            ? 'Quicken names this same account. No linked transaction.'
+            : 'Quicken names an account. No linked transaction.';
     }
 
     function affected(key, item) {
@@ -287,6 +300,7 @@ export function inspector(model, highlight, restore, jump, transfer) {
             const amount = amountText(entry.amount) + ' ' + (row?.currency || '');
             group.append(element('p', ['Entry #'+id,amount,entry.transfer_ref].join(' · ')),
                 transactionLink(transaction));
+            if (entry.transfer_status === 'account_only') group.append(element('small',referenceNote(entry,row)));
             transferActions(group,entry);
         } else {
             group.append(transactionLink(item));
@@ -300,10 +314,16 @@ export function inspector(model, highlight, restore, jump, transfer) {
             const items = checks[key];
             const line = items.length
                 ? button('', () => push(label, () => {
+                    stack.at(-1).check.ids.clear();
                     if (!checks[key].length) body.append(element('p', 'No remaining items.'));
-                    else if (key === 'account_only' || key === 'unresolved') reviewInfo();
+                    else if (key in references) {
+                        body.append(element('p',key === 'account_only'
+                            ? 'The Quicken reference matches an account name, but it does not identify the other transaction.'
+                            : 'Q2 could not match the Quicken reference to an account or a transaction.'));
+                        reviewInfo();
+                    }
                     checks[key].forEach(item => affected(key, item));
-                }))
+                }, {check:{key,ids:new Set()}}))
                 : element('div');
             line.className = 'check';
             line.append(element('span', label), element('span', items.length || '✓',
@@ -312,7 +332,8 @@ export function inspector(model, highlight, restore, jump, transfer) {
         }
     }
     function updateIssues() {
-        const count = Object.keys({...review, ...integrity}).reduce((sum, key) => sum + checks[key].length, 0);
+        const count = Object.keys({...references, ...review, ...integrity})
+            .reduce((sum, key) => sum + checks[key].length, 0);
         document.getElementById('issues').textContent = count || '';
     }
     updateIssues();
@@ -324,15 +345,27 @@ export function inspector(model, highlight, restore, jump, transfer) {
             ['Paired transfers', checks.paired.toLocaleString()],
             ['Lots', model.lots.size.toLocaleString()],
         ]);
+        checkGroup('Transfer references', references);
         checkGroup('Review', review);
         checkGroup('Consistency', integrity);
         if (checks.reviewed.length) checkGroup('Completed', {reviewed:'Reviewed transfers'});
     });
     return {
         show, dismiss,
+        checkRows() {
+            const group = stack.at(-2)?.check;
+            const current = stack.at(-1)?.transaction;
+            if (!group || !current) return null;
+            let ids = [...group.ids];
+            if (group.key in references || group.key === 'reviewed') {
+                // A link or review may have removed a row since the list was drawn.
+                const live = new Set(checks[group.key].map(([,id]) => id));
+                ids = ids.filter(id => id === current || live.has(id));
+            }
+            return {ids,index:ids.indexOf(current)};
+        },
         replace(id) {
-            stack.pop();
-            show(id);
+            show(id,true);
         },
     };
 }

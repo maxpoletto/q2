@@ -128,6 +128,7 @@ export function reconciliation(data, model, show) {
 
     function references(result) {
         content.append(el('h3', 'Dated comparisons'));
+        content.append(el('p', 'Compare Q2’s cash balances, units and cost basis with statements or reports for the selected date. This leaves transaction status unchanged.'));
         if (!result.observations.length) {
             content.append(el('p', dates.length ? 'No dated references at this cutoff.'
                 : 'No dated references loaded. Reader exports omit institution evidence.'));

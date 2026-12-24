@@ -152,19 +152,25 @@ export function navigation(table, model, {sidebar, clearSearch, transfer}) {
             return;
         }
         const jump = ['Home','End','PageUp','PageDown'].includes(key);
-        if ((!delta && !jump) || target.closest('#accounts') || !table.data.length) return;
+        if ((!delta && !jump) || target.closest('#accounts')) return;
+        const check = panel.open && details.checkRows();
+        const length = check ? check.ids.length : table.data.length;
         const row = panel.open ? current() : target.closest('#register tbody tr[data-index]');
-        if (!row && (panel.open || (!jump && target !== document.body))) return;
+        if (!length || (!check && !row && (panel.open || !jump || target !== document.body))) return;
         event.preventDefault();
-        const index = row ? Number(row.dataset.index) : table.firstVisible;
+        const index = check ? check.index : row ? Number(row.dataset.index) : table.firstVisible;
         let destination = index;
         if (key === 'Home') destination = 0;
-        else if (key === 'End') destination = table.data.length - 1;
+        else if (key === 'End') destination = length - 1;
         else if (jump) {
             const step = key === 'PageUp' ? -table.pageSize : table.pageSize;
-            destination = Math.max(0, Math.min(table.data.length - 1, index + step));
-            scroller.scrollTop += step * table.rowHeight;
-        } else if (row) destination += delta;
+            destination = Math.max(0, Math.min(length - 1, index + step));
+            if (!check) scroller.scrollTop += step * table.rowHeight;
+        } else destination += delta;
+        if (check) {
+            if (check.ids[destination]) details.replace(check.ids[destination]);
+            return;
+        }
         const next = table.reveal(destination);
         if (!next) return;
         const button = next.querySelector('button');

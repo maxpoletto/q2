@@ -16,6 +16,14 @@ const model = {register, accounts:new Map([['B',{currency:'USD'}],['C',{currency
 const quotes = [['2026-02-10','EUR','USD','1.1','Quicken'],['2026-02-12','EUR','USD','2','ECB']];
 const ids = result => result.matches.map(m => m.entry.id);
 
+test('opening amounts cannot be mistaken for the other side of a transfer', () => {
+    const account = {id:'6',account_id:'C',entered_date:'2026-02-10',currency:'EUR',
+        entries:[{id:'start',amount:'10',opening_balance:true}]};
+    const book = {...model,register:new Map([...register,['6',account]])};
+    assert.deepEqual(ids(candidates(book,source,'C',quotes)),['h']);
+    assert.deepEqual(ids(candidates(book,{...source,opening_balance:true},'C',quotes)),[]);
+});
+
 test('a reviewed leg is unavailable on both sides until reopened', () => {
     const reviewed = new Set(['b']);
     const find = () => ids(candidates({...model,reviewed},source,'B',quotes));
